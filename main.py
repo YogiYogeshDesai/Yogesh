@@ -1,0 +1,132 @@
+import requests
+import pandas as pd
+import gspread
+from oauth2client.service_account import ServiceAccountCredentials
+import datetime as dt
+
+# ====== CONFIG ======
+SERVICE_ACCOUNT_JSON = "gifted-kit-464813-m4.json"
+SHEET_NAME = "Upstox_Option_Chain"
+TAB_NAME = "CurrentExp.Dec15"
+TOKEN_CELL = "B1"
+INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
+EXPIRY_DATE = "2026-12-15"
+START_RANGE = "C7"
+# ====================
+
+p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
+p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
+scope = [p1, p2]
+
+creds = ServiceAccountCredentials.from_json_keyfile_name(SERVICE_ACCOUNT_JSON, scope)
+client = gspread.authorize(creds)
+spreadsheet = client.open(SHEET_NAME)
+sheet = spreadsheet.worksheet(TAB_NAME)
+
+COLUMNS = [
+    'call_vol','call_iv','call_vega','call_gamma','call_theta','call_delta',
+    'call_prev_oi','call_oi','call_ltp','strike',
+    'put_ltp','put_oi','put_prev_oi','put_delta','put_theta',
+    'put_gamma','put_vega','put_iv','put_vol'
+]
+
+BASE_UPSTOX = "https:" + "//api." + "upstox." + "com/v2"
+URL_CHAIN = BASE_UPSTOX + "/option/chain"
+URL_QUOTE = BASE_UPSTOX + "/market-quote/quotes"
+
+def run_once():
+    # બજારના સમય (9:15 થી 3:35 IST) સિવાય અપડેટ રોકવા માટે
+    ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
+    mins = ist_now.hour * 60 + ist_now.minute
+    if ist_now.weekday() >= 5 or mins < 555 or mins > 935:
+        print("⏸️ Market closed. Skipping update.")
+        return
+
+    token = (sheet.acell(TOKEN_CELL).value or "").strip()
+    if not token:
+        print("❌ B1 માં access_token નથી.")
+        return
+
+    headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
+
+    # 1. Spot & Net Change
+    spot, net_change = 0.0, 0.0
+    try:
+        q_resp = requests.get(URL_QUOTE, params={"instrument_key": INSTRUMENT_KEY}, headers=headers, timeout=10)
+        if q_resp.status_code == 200:
+            item = q_resp.json().get("data", {}).get("NSE_INDEX:Nifty 50", {})
+            spot = float(item.get("last_price", 0) or 0)
+            prev = float((item.get("ohlc", {}) or {}).get("close", 0) or item.get("close_price", 0) or 0)
+            net_change = float(item.get("net_change", 0) or 0)
+            if net_change == 0 and spot > 0 and prev > 0:
+                net_change = spot - prev
+    except Exception as e:
+        print(f"Quote error: {e}")
+
+    # 2. Option Chain
+    resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": EXPIRY_DATE}, headers=headers, timeout=15)
+    if resp.status_code != 200:
+        print(f"❌ HTTP {resp.status_code}: {resp.text}")
+        return
+
+    oc = resp.json().get("data", []) or []
+    if not oc:
+        return
+
+    rows = []
+    oc_spot = 0
+    for item in oc:
+        if oc_spot == 0:
+            oc_spot = item.get('underlying_spot_price', 0)
+        cm = item.get('call_options', {}).get('market_data', {}) or {}
+        cg = item.get('call_options', {}).get('option_greeks', {}) or {}
+        pm = item.get('put_options', {}).get('market_data', {}) or {}
+        pg = item.get('put_options', {}).get('option_greeks', {}) or {}
+
+        rows.append([
+            cm.get('volume', 0), cg.get('iv', 0), cg.get('vega', 0), cg.get('gamma', 0), cg.get('theta', 0), cg.get('delta', 0),
+            cm.get('prev_oi', 0), cm.get('oi', 0), cm.get('ltp', 0), item.get('strike_price', 0),
+            pm.get('ltp', 0), pm.get('oi', 0), pm.get('prev_oi', 0), pg.get('delta', 0), pg.get('theta', 0),
+            pg.get('gamma', 0), pg.get('vega', 0), pg.get('iv', 0), pm.get('volume', 0)
+        ])
+
+    df = pd.DataFrame(rows, columns=COLUMNS).sort_values('strike').reset_index(drop=True)
+    final_spot = spot if spot > 0 else oc_spot
+
+    if final_spot > 0 and not df.empty:
+        atm_idx = (df['strike'] - final_spot).abs().idxmin()
+        df = df.iloc[max(0, atm_idx - 10):min(len(df), atm_idx + 11)].reset_index(drop=True)
+
+    # 3. Sheet Update
+    sheet.batch_clear(["A7:U45"])
+    sheet.format("A7:U40", {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}})
+
+    now_str = ist_now.strftime("%I:%M:%S %p")
+    change_str = f"{net_change:+.2f}"
+
+    sheet.batch_update([
+        {"range": "G1", "values": [[now_str]]},
+        {"range": "C2", "values": [[EXPIRY_DATE]]},
+        {"range": "C3", "values": [[f"{float(final_spot):.2f}"]]},
+        {"range": "C4", "values": [[change_str]]}
+    ], value_input_option="USER_ENTERED")
+
+    red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
+    green_bg = {"red": 0.72, "green": 0.88, "blue": 0.80}
+    sheet.format("C4", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+
+    banner_bg = green_bg if df['put_oi'].sum() > df['call_oi'].sum() else red_bg
+    sheet.format("K4:M4", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+
+    sheet.update(range_name=START_RANGE, values=[COLUMNS] + df.values.tolist(), value_input_option="USER_ENTERED")
+    sheet.format("C7:U7", {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+
+    if final_spot > 0 and not df.empty:
+        df['strike'] = pd.to_numeric(df['strike'], errors='coerce')
+        atm_row_num = 8 + int((df['strike'] - float(final_spot)).abs().idxmin())
+        sheet.format(f"C{atm_row_num}:U{atm_row_num}", {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}})
+
+    print(f"✅ Updated @ {now_str} | Spot={final_spot} ({change_str})")
+
+if __name__ == "__main__":
+    run_once()
