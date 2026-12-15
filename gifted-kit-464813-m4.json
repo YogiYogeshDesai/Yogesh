@@ -1,0 +1,12 @@
+  "type": "service_account",
+  "project_id": "upstox-to-python090725",
+  "private_key_id": "6b8dd469b26bb65aeccf682e6930a928e52e568f",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCQZM2LmcHhm7Uz\nJMnCZwIrvGWV+AoR1B7nUqf+Fa48YZKat1FB1A7OpI02ep6vFtdYkye8jXBTLhzE\n9ZKRYDF5vttElSLNye3hHwCl/qnyYA0sLZ3asN4RLZ9OzqekI/wjpgAH8Q0pnBbb\nac5FHPUJquq+wvmYABNSrbmPAD8Pni2vSA9AdCBoPugS1lS6q97eGM7NrTYn2oEO\n/OK/PH9Sl/vxEnsFA01Dqgu8+1Fxj977m/GcIOOH5K1sLJ4JOSbwlFLvofoelOuG\nv10wOqMUEfm4Epi4MzWWKMQru8+rgIvOML59lwEiWitihRXT6oWflYm/D4sdn4ci\nafFMddpVAgMBAAECggEAA6YIa5afB4xfr8MmNftUWraP+pIh7wFlJoM4K3tww6XT\nhoVLUFaDaUVPLCk9CT+SgXJ2dpU8WV247GEoKvQ7S9A+yiTalEid8ipOYeNld/Jl\nYtBkRLpjYhu9AsjGA6fFH0F6jrjQlFSVX0X1KFnq9yuScu+KTwTxeA1buvlOnp5e\n38TJvL721NLErDMtiMiuxKq1RLIC0ACA1CgYs2ogr9eRhaoi3N72iMh+qscjDXHw\n/s+F88ISlSZVlBSWgDgXO0DSAv1K8LNwtRPcoCPOCbzhoIQ4fMo934liM0LOUvzL\ntoghYCJ/9iMBg/sQo9G+ClKzcKzzp+Fjgl2Bo/zcoQKBgQDIG5Io+KUmkugfqms1\nf2m29PK00Pa8swffHjzIt9uMl55qSzYWC9+CBSNZfDzgN/xVZyiAYoum10BZGniA\n/zqbG4Pd2uocpa4W8xmOdFc/G1I39UCQ5U0J3RnJhYzr47UiCBSJaYrjWwwPjAkR\nBsdNtpwjHRqTylkUby/IhLBZywKBgQC4uXuKhsXEEbDU7z5VCNQoUgqYOWxY/ZXn\ntntU2S7YdHFRxDaX1P4qgrIQ+VqakJxvfhwizfwkE2/3MTbOYgTQkkYPFNNklZiz\nGvrgqoH4weHdXvqv3F71CFK629MguHjBEPSllBEMXbnBttvEqiQq6hiqIUcoDACr\nAjhNppyYXwKBgBdM1oz8vsYqDus4/bjB+D48cVJKjqBUPFNngu5gMilBsklwLoEM\nqt7J2F7gD3qQKkqLc3TXhKlNoQl/Ao8KqPlMj+MyTVY+mHHFprEmrM4FUWKApR76\nBClk3E7RxSHmZr3qsPF7H5fvjwz0Yk3gOy66V53jEqgoxIyTkb3IbXxXAoGAKm85\niQ4CulLSC2hWKlSX4BdQpb1zPVIrsIoD9O7bSxAcxArN+70LEhrp6upNPPqBZT9U\nGU62YFcyvldI3so3ju47N9Wx5gZTiLlm7ltc9hcb2q2p6uI10hYyYwiCjJ6z5q4N\ndUf5TpztQinOfHQVUOJr/hEc9n8jXCVrZ7MhgAMCgYA70148twbvI+xF0NV/FrWx\n20Swbeon6bU4MOXjFPOP6aXZxAMoHN+36rqKooyjZN5B8Y8lSj4HWV85ZfNIucs1\nkmYYWJCoiwgCdWs7ToVCw13/nti55yHQquDdyj5lUX/7TtnYwCMuFp9VDWsCGfGg\nvTs5MaSHb79TT9kOYPCkSw==\n-----END PRIVATE KEY-----\n",
+  "client_email": "upstoxtopython090725@upstox-to-python090725.iam.gserviceaccount.com",
+  "client_id": "111720883361252637850",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/upstoxtopython090725%40upstox-to-python090725.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+
