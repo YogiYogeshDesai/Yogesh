@@ -10,7 +10,7 @@ SHEET_NAME = "Upstox_Option_Chain"
 TAB_NAME = "CurrentExp.Dec15"
 TOKEN_CELL = "B1"
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
-EXPIRY_DATE = "2026-12-15"
+EXPIRY_DATE = "2026-12-22"
 START_RANGE = "C7"
 # ====================
 
