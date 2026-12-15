@@ -1,0 +1,17 @@
+name: Live Option Chain Update
+
+on:
+  schedule:
+    - cron: '*/1 3-10 * * 1-5'
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: pip install requests pandas gspread oauth2client
+      - run: python main.py
