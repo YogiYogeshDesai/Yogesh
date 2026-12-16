@@ -137,14 +137,20 @@ def run_once():
         {"range": "G1", "values": [[now_str]]},
         {"range": "C2", "values": [[expiry_date]]},
         {"range": "C3", "values": [[f"{float(final_spot):.2f}"]]},
-        {"range": "C4", "values": [[change_str]]}
+        {"range": "C4", "values": [[change_str]]},
+        {"range": "J4", "values": [["=SUM(J13:J23)"]]},
+        {"range": "J6", "values": [["=SUM(J13:J23)"]]},
+        {"range": "N4", "values": [["=SUM(N13:N23)"]]},
+        {"range": "N6", "values": [["=SUM(N13:N23)"]]}
     ], value_input_option="USER_ENTERED")
 
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
     green_bg = {"red": 0.72, "green": 0.88, "blue": 0.80}
     sheet.format("C4", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
-    banner_bg = green_bg if df['put_oi'].sum() > df['call_oi'].sum() else red_bg
+    # Row 13 થી Row 23 (df.iloc[5:16]) મુજબ Bullish / Bearish કલર
+    near_df = df.iloc[5:16]
+    banner_bg = green_bg if near_df['put_oi'].sum() > near_df['call_oi'].sum() else red_bg
     sheet.format("K4:M4", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
     sheet.update(range_name=START_RANGE, values=[COLUMNS] + df.values.tolist(), value_input_option="USER_ENTERED")
