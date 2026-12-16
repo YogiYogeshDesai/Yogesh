@@ -216,6 +216,14 @@ def run_once():
     backup_sheet.format("G5", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
     backup_sheet.format("H5", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
+    # દરેક અપડેટ વખતે F2:G3 ના ફોર્મ્યુલા સ્થિર રાખવા માટે (જેથી ખસી ન જાય)
+    backup_sheet.batch_update([
+        {"range": "F2", "values": [["=SUM(F5:F9)"]]},
+        {"range": "G2", "values": [["=SUM(G5:G9)"]]},
+        {"range": "F3", "values": [["=SUM(F6:F10)"]]},
+        {"range": "G3", "values": [["=SUM(G6:G10)"]]}
+    ], value_input_option="USER_ENTERED")
+
     diff_h1_val = str(backup_sheet.acell("H1").value or "")
     h1_bg = green_bg if "BULLISH" in diff_h1_val else red_bg
     backup_sheet.format("H1", {"backgroundColor": h1_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
