@@ -40,16 +40,16 @@ def ensure_backup_top_layout():
             "PCR", "Total Call OI (8:28)", "Total Put OI (8:28)"
         ]
         top_updates = [
-            {"range": "E1", "values": [["5-Min Diff:"]]},
+            {"range": "E1", "values": [["1-Min Diff:"]]},
             {"range": "F1", "values": [["=F2-F3"]]},
             {"range": "G1", "values": [["=G2-G3"]]},
             {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
-            {"range": "E2", "values": [["Last 5 Min:"]]},
-            {"range": "F2", "values": [["=SUM(F5:F9)"]]},
-            {"range": "G2", "values": [["=SUM(G5:G9)"]]},
-            {"range": "E3", "values": [["Prev 5 Min:"]]},
-            {"range": "F3", "values": [["=SUM(F6:F10)"]]},
-            {"range": "G3", "values": [["=SUM(G6:G10)"]]},
+            {"range": "E2", "values": [["Latest (F5):"]]},
+            {"range": "F2", "values": [["=F5"]]},
+            {"range": "G2", "values": [["=G5"]]},
+            {"range": "E3", "values": [["Prev (F6):"]]},
+            {"range": "F3", "values": [["=F6"]]},
+            {"range": "G3", "values": [["=G6"]]},
             {"range": "A4:K4", "values": [backup_headers]}
         ]
         backup_sheet.batch_update(top_updates, value_input_option="USER_ENTERED")
@@ -216,13 +216,16 @@ def run_once():
     backup_sheet.format("H5", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
     backup_sheet.batch_update([
+        {"range": "E1", "values": [["1-Min Diff:"]]},
         {"range": "F1", "values": [["=F2-F3"]]},
         {"range": "G1", "values": [["=G2-G3"]]},
         {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
-        {"range": "F2", "values": [["=SUM(F5:F9)"]]},
-        {"range": "G2", "values": [["=SUM(G5:G9)"]]},
-        {"range": "F3", "values": [["=SUM(F6:F10)"]]},
-        {"range": "G3", "values": [["=SUM(G6:G10)"]]}
+        {"range": "E2", "values": [["Latest (F5):"]]},
+        {"range": "F2", "values": [["=F5"]]},
+        {"range": "G2", "values": [["=G5"]]},
+        {"range": "E3", "values": [["Prev (F6):"]]},
+        {"range": "F3", "values": [["=F6"]]},
+        {"range": "G3", "values": [["=G6"]]}
     ], value_input_option="USER_ENTERED")
 
     try:
