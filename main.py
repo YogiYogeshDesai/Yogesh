@@ -23,23 +23,44 @@ client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
 sheet = spreadsheet.worksheet(TAB_NAME)
 
-# બેકઅપ શીટ ચેક કરો, જો ન હોય તો બનાવીને હેડર મૂકો
 try:
     backup_sheet = spreadsheet.worksheet(BACKUP_TAB_NAME)
 except gspread.exceptions.WorksheetNotFound:
     backup_sheet = spreadsheet.add_worksheet(title=BACKUP_TAB_NAME, rows="5000", cols="12")
-    backup_headers = [
-        "Date", "Time", "Expiry", "Spot Price", "Net Change",
-        "Call Writing (13:23)", "Put Writing (13:23)", "Sentiment",
-        "PCR", "Total Call OI (8:28)", "Total Put OI (8:28)"
-    ]
-    backup_sheet.append_row(backup_headers, value_input_option="USER_ENTERED")
-    backup_sheet.format("A1:K1", {
-        "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9},
-        "textFormat": {"bold": True},
-        "horizontalAlignment": "CENTER"
-    })
 
+def ensure_backup_top_layout():
+    """ફોટા મુજબ Row 1-3 માં Summary + Difference અને Row 4 માં Header સેટ કરે છે"""
+    row4_val = backup_sheet.acell("A4").value or ""
+    if row4_val != "Date":
+        if (backup_sheet.acell("A1").value or "") == "Date":
+            backup_sheet.insert_rows([[], [], []], row=1)
+
+        backup_headers = [
+            "Date", "Time", "Expiry", "Spot Price", "Net Change",
+            "Call Writing (13:23)", "Put Writing (13:23)", "Sentiment",
+            "PCR", "Total Call OI (8:28)", "Total Put OI (8:28)"
+        ]
+        top_updates = [
+            {"range": "E1", "values": [["5-Min Diff:"]]},
+            {"range": "F1", "values": [["=F2-F3"]]},
+            {"range": "G1", "values": [["=G2-G3"]]},
+            {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
+            {"range": "E2", "values": [["Last 5 Min:"]]},
+            {"range": "F2", "values": [["=SUM(F5:F9)"]]},
+            {"range": "G2", "values": [["=SUM(G5:G9)"]]},
+            {"range": "E3", "values": [["Prev 5 Min:"]]},
+            {"range": "F3", "values": [["=SUM(F6:F10)"]]},
+            {"range": "G3", "values": [["=SUM(G6:G10)"]]},
+            {"range": "A4:K4", "values": [backup_headers]}
+        ]
+        backup_sheet.batch_update(top_updates, value_input_option="USER_ENTERED")
+        backup_sheet.format("E1:E3", {"textFormat": {"bold": True}, "horizontalAlignment": "RIGHT"})
+        backup_sheet.format("F1:G3", {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+        backup_sheet.format("A4:K4", {
+            "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9},
+            "textFormat": {"bold": True},
+            "horizontalAlignment": "CENTER"
+        })
 COLUMNS = [
     'call_vol','call_iv','call_vega','call_gamma','call_theta','call_delta',
     'call_prev_oi','call_oi','call_ltp','strike',
@@ -53,7 +74,6 @@ URL_CHAIN = BASE_UPSTOX + "/option/chain"
 URL_QUOTE = BASE_UPSTOX + "/market-quote/quotes"
 
 def get_nearest_expiry(headers, ist_now):
-    """Upstox માંથી સૌથી નજીકની ચાલુ વીકલી એક્સપાયરી તારીખ ઓટોમેટિક શોધે છે"""
     try:
         resp = requests.get(
             URL_CONTRACT,
@@ -75,7 +95,6 @@ def get_nearest_expiry(headers, ist_now):
     return None
 
 def run_once():
-    # બજારના સમય (9:00 થી 3:45 IST) સિવાય અપડેટ રોકવા માટે
     ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
     mins = ist_now.hour * 60 + ist_now.minute
     if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
@@ -89,13 +108,11 @@ def run_once():
 
     headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
 
-    # 0. ઓટોમેટિક કરંટ એક્સપાયરી તારીખ મેળવો
     expiry_date = get_nearest_expiry(headers, ist_now)
     if not expiry_date:
         print("❌ Expiry date મળી નથી.")
         return
 
-    # 1. Spot & Net Change
     spot, net_change = 0.0, 0.0
     try:
         q_resp = requests.get(URL_QUOTE, params={"instrument_key": INSTRUMENT_KEY}, headers=headers, timeout=10)
@@ -109,7 +126,6 @@ def run_once():
     except Exception as e:
         print(f"Quote error: {e}")
 
-    # 2. Option Chain
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code}: {resp.text}")
@@ -142,8 +158,6 @@ def run_once():
     if final_spot > 0 and not df.empty:
         atm_idx = (df['strike'] - final_spot).abs().idxmin()
         df = df.iloc[max(0, atm_idx - 10):min(len(df), atm_idx + 11)].reset_index(drop=True)
-
-    # 3. Main Sheet Update
     sheet.batch_clear(["A7:U45"])
     sheet.format("A7:U40", {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}})
 
@@ -166,7 +180,6 @@ def run_once():
     green_bg = {"red": 0.72, "green": 0.88, "blue": 0.80}
     sheet.format("C4", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
-    # Row 13 થી Row 23 (df.iloc[5:16]) મુજબ ગણતરી
     near_df = df.iloc[5:16]
     near_call_oi = int(near_df['call_oi'].sum())
     near_put_oi = int(near_df['put_oi'].sum())
@@ -188,21 +201,24 @@ def run_once():
         atm_row_num = 8 + int((df['strike'] - float(final_spot)).abs().idxmin())
         sheet.format(f"C{atm_row_num}:U{atm_row_num}", {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}})
 
-    # 4. નવી શીટ (Backup_History) માં સૌથી ઉપર (Row 2) કલરફુલ ડેટા ઉમેરો
+    ensure_backup_top_layout()
     backup_row = [
         date_str, now_str, expiry_date, round(float(final_spot), 2), change_str,
         near_call_oi, near_put_oi, sentiment_text, pcr_val, total_call_oi, total_put_oi
     ]
-    backup_sheet.insert_row(backup_row, index=2, value_input_option="USER_ENTERED")
+    backup_sheet.insert_row(backup_row, index=5, value_input_option="USER_ENTERED")
 
-    # Row 2 ને બીજા ફોટા જેવું કલરફુલ બનાવવા માટે
     white_bg = {"red": 1.0, "green": 1.0, "blue": 1.0}
-    backup_sheet.format("A2:D2", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("I2:K2", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("E2", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("F2", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("G2", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("H2", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("A5:D5", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("I5:K5", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("E5", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("F5", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("G5", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("H5", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+
+    diff_h1_val = str(backup_sheet.acell("H1").value or "")
+    h1_bg = green_bg if "BULLISH" in diff_h1_val else red_bg
+    backup_sheet.format("H1", {"backgroundColor": h1_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
     print(f"✅ Updated & Backed up @ {now_str} | Spot={final_spot} | {sentiment_text}")
 
