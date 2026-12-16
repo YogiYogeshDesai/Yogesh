@@ -10,7 +10,6 @@ SHEET_NAME = "Upstox_Option_Chain"
 TAB_NAME = "CurrentExp.Dec15"
 TOKEN_CELL = "B1"
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
-EXPIRY_DATE = "2026-12-22"
 START_RANGE = "C7"
 # ====================
 
@@ -31,17 +30,40 @@ COLUMNS = [
 ]
 
 BASE_UPSTOX = "https:" + "//api." + "upstox." + "com/v2"
+URL_CONTRACT = BASE_UPSTOX + "/option/contract"
 URL_CHAIN = BASE_UPSTOX + "/option/chain"
 URL_QUOTE = BASE_UPSTOX + "/market-quote/quotes"
 
+def get_nearest_expiry(headers, ist_now):
+    """Upstox માંથી સૌથી નજીકની ચાલુ વીકલી એક્સપાયરી તારીખ ઓટોમેટિક શોધે છે"""
+    try:
+        resp = requests.get(
+            URL_CONTRACT,
+            params={"instrument_key": INSTRUMENT_KEY},
+            headers=headers,
+            timeout=10
+        )
+        if resp.status_code == 200:
+            contracts = resp.json().get("data", []) or []
+            today_str = ist_now.strftime("%Y-%m-%d")
+            # આજની અથવા તેના પછીની બધી એક્સપાયરી તારીખો ફિલ્ટર કરો
+            expiries = sorted(list(set(
+                c.get("expiry") for c in contracts
+                if c.get("expiry") and c.get("expiry") >= today_str
+            )))
+            if expiries:
+                return expiries[0]
+    except Exception as e:
+        print(f"Expiry fetch error: {e}")
+    return None
+
 def run_once():
-    # બજારના સમય (9:15 થી 3:35 IST) સિવાય અપડેટ રોકવા માટે
+    # બજારના સમય (9:00 થી 3:45 IST) સિવાય અપડેટ રોકવા માટે
     ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
     mins = ist_now.hour * 60 + ist_now.minute
-    if ist_now.weekday() >= 5 or mins < 540 or mins > 935:
+    if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
         print("⏸️ Market closed. Skipping update.")
         return
-
 
     token = (sheet.acell(TOKEN_CELL).value or "").strip()
     if not token:
@@ -49,6 +71,12 @@ def run_once():
         return
 
     headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
+
+    # 0. ઓટોમેટિક કરંટ એક્સપાયરી તારીખ મેળવો
+    expiry_date = get_nearest_expiry(headers, ist_now)
+    if not expiry_date:
+        print("❌ Expiry date મળી નથી.")
+        return
 
     # 1. Spot & Net Change
     spot, net_change = 0.0, 0.0
@@ -65,7 +93,7 @@ def run_once():
         print(f"Quote error: {e}")
 
     # 2. Option Chain
-    resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": EXPIRY_DATE}, headers=headers, timeout=15)
+    resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code}: {resp.text}")
         return
@@ -107,7 +135,7 @@ def run_once():
 
     sheet.batch_update([
         {"range": "G1", "values": [[now_str]]},
-        {"range": "C2", "values": [[EXPIRY_DATE]]},
+        {"range": "C2", "values": [[expiry_date]]},
         {"range": "C3", "values": [[f"{float(final_spot):.2f}"]]},
         {"range": "C4", "values": [[change_str]]}
     ], value_input_option="USER_ENTERED")
@@ -127,7 +155,7 @@ def run_once():
         atm_row_num = 8 + int((df['strike'] - float(final_spot)).abs().idxmin())
         sheet.format(f"C{atm_row_num}:U{atm_row_num}", {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}})
 
-    print(f"✅ Updated @ {now_str} | Spot={final_spot} ({change_str})")
+    print(f"✅ Updated @ {now_str} | Expiry={expiry_date} | Spot={final_spot} ({change_str})")
 
 if __name__ == "__main__":
     run_once()
