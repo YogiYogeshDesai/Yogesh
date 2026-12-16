@@ -26,7 +26,7 @@ sheet = spreadsheet.worksheet(TAB_NAME)
 try:
     backup_sheet = spreadsheet.worksheet(BACKUP_TAB_NAME)
 except gspread.exceptions.WorksheetNotFound:
-    backup_sheet = spreadsheet.add_worksheet(title=BACKUP_TAB_NAME, rows="5000", cols="12")
+    backup_sheet = spreadsheet.add_worksheet(title=BACKUP_TAB_NAME, rows="5000", cols="15")
 
 def ensure_backup_top_layout():
     row4_val = backup_sheet.acell("A4").value or ""
@@ -34,32 +34,33 @@ def ensure_backup_top_layout():
         if (backup_sheet.acell("A1").value or "") == "Date":
             backup_sheet.insert_rows([[], [], []], row=1)
 
-        backup_headers = [
-            "Date", "Time", "Expiry", "Spot Price", "Net Change",
-            "Call Writing (13:23)", "Put Writing (13:23)", "Sentiment",
-            "PCR", "Total Call OI (8:28)", "Total Put OI (8:28)"
-        ]
-        top_updates = [
-            {"range": "E1", "values": [["1-Min Diff:"]]},
-            {"range": "F1", "values": [["=F2-F3"]]},
-            {"range": "G1", "values": [["=G2-G3"]]},
-            {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
-            {"range": "E2", "values": [["Latest (F5):"]]},
-            {"range": "F2", "values": [["=F5"]]},
-            {"range": "G2", "values": [["=G5"]]},
-            {"range": "E3", "values": [["Prev (F6):"]]},
-            {"range": "F3", "values": [["=F6"]]},
-            {"range": "G3", "values": [["=G6"]]},
-            {"range": "A4:K4", "values": [backup_headers]}
-        ]
-        backup_sheet.batch_update(top_updates, value_input_option="USER_ENTERED")
-        backup_sheet.format("E1:E3", {"textFormat": {"bold": True}, "horizontalAlignment": "RIGHT"})
-        backup_sheet.format("F1:G3", {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-        backup_sheet.format("A4:K4", {
-            "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9},
-            "textFormat": {"bold": True},
-            "horizontalAlignment": "CENTER"
-        })
+    backup_headers = [
+        "Date", "Time", "Expiry", "Spot Price", "Net Change",
+        "Call Writing (13:23)", "Put Writing (13:23)", "Sentiment",
+        "PCR", "Total Call OI (8:28)", "Total Put OI (8:28)",
+        "Today Call Chg", "Today Put Chg", "Today Trend"
+    ]
+    top_updates = [
+        {"range": "E1", "values": [["1-Min Diff:"]]},
+        {"range": "F1", "values": [["=F2-F3"]]},
+        {"range": "G1", "values": [["=G2-G3"]]},
+        {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
+        {"range": "E2", "values": [["Latest (F5):"]]},
+        {"range": "F2", "values": [["=F5"]]},
+        {"range": "G2", "values": [["=G5"]]},
+        {"range": "E3", "values": [["Prev (F6):"]]},
+        {"range": "F3", "values": [["=F6"]]},
+        {"range": "G3", "values": [["=G6"]]},
+        {"range": "A4:N4", "values": [backup_headers]}
+    ]
+    backup_sheet.batch_update(top_updates, value_input_option="USER_ENTERED")
+    backup_sheet.format("E1:E3", {"textFormat": {"bold": True}, "horizontalAlignment": "RIGHT"})
+    backup_sheet.format("F1:G3", {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("A4:N4", {
+        "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9},
+        "textFormat": {"bold": True},
+        "horizontalAlignment": "CENTER"
+    })
 COLUMNS = [
     'call_vol','call_iv','call_vega','call_gamma','call_theta','call_delta',
     'call_prev_oi','call_oi','call_ltp','strike',
@@ -164,6 +165,23 @@ def run_once():
     now_str = ist_now.strftime("%I:%M:%S %p")
     change_str = f"{net_change:+.2f}"
 
+    # Row 13 થી Row 23 (df.iloc[5:16]) મુજબ કુલ OI અને આજનો નવો OI ફેરફાર (OI - Prev OI)
+    near_df = df.iloc[5:16]
+    near_call_oi = int(near_df['call_oi'].sum())
+    near_put_oi = int(near_df['put_oi'].sum())
+    total_call_oi = int(df['call_oi'].sum())
+    total_put_oi = int(df['put_oi'].sum())
+
+    today_call_chg = int((near_df['call_oi'] - near_df['call_prev_oi']).sum())
+    today_put_chg = int((near_df['put_oi'] - near_df['put_prev_oi']).sum())
+
+    is_bullish = near_put_oi > near_call_oi
+    sentiment_text = "PUT WRITING (BULLISH)" if is_bullish else "CALL WRITING (BEARISH)"
+    pcr_val = round(near_put_oi / near_call_oi, 2) if near_call_oi > 0 else 0
+
+    is_today_bullish = today_put_chg > today_call_chg
+    today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
+
     sheet.batch_update([
         {"range": "G1", "values": [[now_str]]},
         {"range": "C2", "values": [[expiry_date]]},
@@ -172,25 +190,27 @@ def run_once():
         {"range": "J4", "values": [["=SUM(J13:J23)"]]},
         {"range": "J6", "values": [["=SUM(J8:J28)"]]},
         {"range": "N4", "values": [["=SUM(N13:N23)"]]},
-        {"range": "N6", "values": [["=SUM(N8:N28)"]]}
+        {"range": "N6", "values": [["=SUM(N8:N28)"]]},
+        # મુખ્ય શીટમાં Row 5 પર જમણી બાજુ Today's Intraday OI Change બતાવવા માટે:
+        {"range": "P5", "values": [["Today OI Chg:"]]},
+        {"range": "Q5", "values": [[f"{today_call_chg:+}"]]},
+        {"range": "R5", "values": [[f"{today_put_chg:+}"]]},
+        {"range": "S5", "values": [[today_trend_text]]}
     ], value_input_option="USER_ENTERED")
 
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
     green_bg = {"red": 0.72, "green": 0.88, "blue": 0.80}
     sheet.format("C4", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
-    near_df = df.iloc[5:16]
-    near_call_oi = int(near_df['call_oi'].sum())
-    near_put_oi = int(near_df['put_oi'].sum())
-    total_call_oi = int(df['call_oi'].sum())
-    total_put_oi = int(df['put_oi'].sum())
-
-    is_bullish = near_put_oi > near_call_oi
-    sentiment_text = "PUT WRITING (BULLISH)" if is_bullish else "CALL WRITING (BEARISH)"
-    pcr_val = round(near_put_oi / near_call_oi, 2) if near_call_oi > 0 else 0
-
     banner_bg = green_bg if is_bullish else red_bg
     sheet.format("K4:M4", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+
+    # મુખ્ય શીટમાં Today OI Chg ના કલર
+    today_bg = green_bg if is_today_bullish else red_bg
+    sheet.format("P5", {"textFormat": {"bold": True}})
+    sheet.format("Q5", {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    sheet.format("R5", {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    sheet.format("S5", {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
     sheet.update(range_name=START_RANGE, values=[COLUMNS] + df.values.tolist(), value_input_option="USER_ENTERED")
     sheet.format("C7:U7", {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
@@ -203,7 +223,8 @@ def run_once():
     ensure_backup_top_layout()
     backup_row = [
         date_str, now_str, expiry_date, round(float(final_spot), 2), change_str,
-        near_call_oi, near_put_oi, sentiment_text, pcr_val, total_call_oi, total_put_oi
+        near_call_oi, near_put_oi, sentiment_text, pcr_val, total_call_oi, total_put_oi,
+        today_call_chg, today_put_chg, today_trend_text
     ]
     backup_sheet.insert_row(backup_row, index=5, value_input_option="USER_ENTERED")
 
@@ -214,16 +235,16 @@ def run_once():
     backup_sheet.format("F5", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
     backup_sheet.format("G5", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
     backup_sheet.format("H5", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("L5", {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("M5", {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("N5", {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
     backup_sheet.batch_update([
-        {"range": "E1", "values": [["1-Min Diff:"]]},
         {"range": "F1", "values": [["=F2-F3"]]},
         {"range": "G1", "values": [["=G2-G3"]]},
         {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
-        {"range": "E2", "values": [["Latest (F5):"]]},
         {"range": "F2", "values": [["=F5"]]},
         {"range": "G2", "values": [["=G5"]]},
-        {"range": "E3", "values": [["Prev (F6):"]]},
         {"range": "F3", "values": [["=F6"]]},
         {"range": "G3", "values": [["=G6"]]}
     ], value_input_option="USER_ENTERED")
@@ -243,7 +264,7 @@ def run_once():
     except Exception as e:
         print(f"Color format note: {e}")
 
-    print(f"✅ Updated & Backed up @ {now_str} | Spot={final_spot} | {sentiment_text}")
+    print(f"✅ Updated & Backed up @ {now_str} | Spot={final_spot} | {today_trend_text}")
 
 if __name__ == "__main__":
     run_once()
