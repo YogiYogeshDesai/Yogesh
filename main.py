@@ -29,7 +29,6 @@ except gspread.exceptions.WorksheetNotFound:
     backup_sheet = spreadsheet.add_worksheet(title=BACKUP_TAB_NAME, rows="5000", cols="12")
 
 def ensure_backup_top_layout():
-    """ફોટા મુજબ Row 1-3 માં Summary + Difference અને Row 4 માં Header સેટ કરે છે"""
     row4_val = backup_sheet.acell("A4").value or ""
     if row4_val != "Date":
         if (backup_sheet.acell("A1").value or "") == "Date":
@@ -216,72 +215,32 @@ def run_once():
     backup_sheet.format("G5", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
     backup_sheet.format("H5", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
-    # દરેક અપડેટ વખતે F2:G3 ના ફોર્મ્યુલા સ્થિર રાખવા માટે (જેથી ખસી ન જાય)
     backup_sheet.batch_update([
+        {"range": "F1", "values": [["=F2-F3"]]},
+        {"range": "G1", "values": [["=G2-G3"]]},
+        {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
         {"range": "F2", "values": [["=SUM(F5:F9)"]]},
         {"range": "G2", "values": [["=SUM(G5:G9)"]]},
         {"range": "F3", "values": [["=SUM(F6:F10)"]]},
         {"range": "G3", "values": [["=SUM(G6:G10)"]]}
     ], value_input_option="USER_ENTERED")
 
-    diff_h1_val = str(backup_sheet.acell("H1").value or "")
-    h1_bg = green_bg if "BULLISH" in diff_h1_val else red_bg
-        backup_sheet.format("H5", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    try:
+        top_vals = backup_sheet.get("F1:H1")
+        f1_str = str(top_vals[0][0]).replace(",", "").strip() if top_vals and len(top_vals[0]) > 0 else "0"
+        g1_str = str(top_vals[0][1]).replace(",", "").strip() if top_vals and len(top_vals[0]) > 1 else "0"
+        h1_val = str(top_vals[0][2]) if top_vals and len(top_vals[0]) > 2 else ""
 
-    # F2:G3 ના ફોર્મ્યુલા ક્યારેય ખસે નહીં તે માટે ફરીથી સેટ કરો
-    backup_sheet.batch_update([
-        {"range": "F2", "values": [["=SUM(F5:F9)"]]},
-        {"range": "G2", "values": [["=SUM(G5:G9)"]]},
-        {"range": "F3", "values": [["=SUM(F6:F10)"]]},
-        {"range": "G3", "values": [["=SUM(G6:G10)"]]}
-    ], value_input_option="USER_ENTERED")
+        f1_val = float(f1_str)
+        g1_val = float(g1_str)
 
-    # F1, G1 અને H1 ની વેલ્યુ વાંચીને તે મુજબ લાલ/લીલો કલર આપો
-    top_vals = backup_sheet.get("F1:H1")
-    f1_val = float(top_vals[0][0]) if top_vals and len(top_vals[0]) > 0 and top_vals[0][0] != "" else 0
-    g1_val = float(top_vals[0][1]) if top_vals and len(top_vals[0]) > 1 and top_vals[0][1] != "" else 0
-    h1_val = str(top_vals[0][2]) if top_vals and len(top_vals[0]) > 2 else ""
-
-    # F1 (Call Writing): પ્લસ હોય તો લાલ, માઈનસ હોય તો લીલો
-    f1_bg = red_bg if f1_val >= 0 else green_bg
-    backup_sheet.format("F1", {"backgroundColor": f1_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-
-    # G1 (Put Writing): પ્લસ હોય તો લીલો, માઈનસ હોય તો લાલ
-    g1_bg = green_bg if g1_val >= 0 else red_bg
-    backup_sheet.format("G1", {"backgroundColor": g1_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-
-    # H1 (Sentiment): BULLISH હોય તો લીલો, BEARISH હોય તો લાલ
-    h1_bg = green_bg if "BULLISH" in h1_val else red_bg
-        backup_sheet.format("H5", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-
-    # F2:G3 ના ફોર્મ્યુલા ક્યારેય ખસે નહીં તે માટે ફરીથી સેટ કરો
-    backup_sheet.batch_update([
-        {"range": "F2", "values": [["=SUM(F5:F9)"]]},
-        {"range": "G2", "values": [["=SUM(G5:G9)"]]},
-        {"range": "F3", "values": [["=SUM(F6:F10)"]]},
-        {"range": "G3", "values": [["=SUM(G6:G10)"]]}
-    ], value_input_option="USER_ENTERED")
-
-    # F1, G1 અને H1 ની વેલ્યુ વાંચીને તે મુજબ લાલ/લીલો કલર આપો
-    top_vals = backup_sheet.get("F1:H1")
-    f1_val = float(top_vals[0][0]) if top_vals and len(top_vals[0]) > 0 and top_vals[0][0] != "" else 0
-    g1_val = float(top_vals[0][1]) if top_vals and len(top_vals[0]) > 1 and top_vals[0][1] != "" else 0
-    h1_val = str(top_vals[0][2]) if top_vals and len(top_vals[0]) > 2 else ""
-
-    # F1 (Call Writing): પ્લસ હોય તો લાલ, માઈનસ હોય તો લીલો
-    f1_bg = red_bg if f1_val >= 0 else green_bg
-    backup_sheet.format("F1", {"backgroundColor": f1_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-
-    # G1 (Put Writing): પ્લસ હોય તો લીલો, માઈનસ હોય તો લાલ
-    g1_bg = green_bg if g1_val >= 0 else red_bg
-    backup_sheet.format("G1", {"backgroundColor": g1_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-
-    # H1 (Sentiment): BULLISH હોય તો લીલો, BEARISH હોય તો લાલ
-    h1_bg = green_bg if "BULLISH" in h1_val else red_bg
-    backup_sheet.format("H1", {"backgroundColor": h1_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+        backup_sheet.format("F1", {"backgroundColor": red_bg if f1_val >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+        backup_sheet.format("G1", {"backgroundColor": green_bg if g1_val >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+        backup_sheet.format("H1", {"backgroundColor": green_bg if "BULLISH" in h1_val else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    except Exception as e:
+        print(f"Color format note: {e}")
 
     print(f"✅ Updated & Backed up @ {now_str} | Spot={final_spot} | {sentiment_text}")
 
 if __name__ == "__main__":
     run_once()
-
