@@ -140,7 +140,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             pg.get('gamma', 0), pg.get('vega', 0), pg.get('iv', 0), pm.get('volume', 0)
         ])
 
-    df = pd.DataFrame(rows, columns=COLUMNS).sort_values('strike').reset_index(drop=True)
+    df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('strike').reset_index(drop=True)
     final_spot = spot if spot > 0 else oc_spot
 
     if final_spot > 0 and not df.empty:
