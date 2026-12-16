@@ -139,9 +139,9 @@ def run_once():
         {"range": "C3", "values": [[f"{float(final_spot):.2f}"]]},
         {"range": "C4", "values": [[change_str]]},
         {"range": "J4", "values": [["=SUM(J13:J23)"]]},
-        {"range": "J6", "values": [["=SUM(J13:J23)"]]},
+        {"range": "J6", "values": [["=SUM(J8:J28)"]]},
         {"range": "N4", "values": [["=SUM(N13:N23)"]]},
-        {"range": "N6", "values": [["=SUM(N13:N23)"]]}
+        {"range": "N6", "values": [["=SUM(N8:N28)"]]}
     ], value_input_option="USER_ENTERED")
 
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
