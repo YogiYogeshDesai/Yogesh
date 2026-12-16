@@ -7,8 +7,9 @@ import datetime as dt
 # ====== CONFIG ======
 SERVICE_ACCOUNT_JSON = "gifted-kit-464813-m4.json"
 SHEET_NAME = "Upstox_Option_Chain"
-TAB_NAME = "CurrentExp.Dec15"          # વીકલી એક્સપાયરી ટેબ
-MONTHLY_TAB_NAME = "Monthly_Expiry"    # મન્થલી એક્સપાયરી ટેબ (ઓટોમેટિક બની જશે)
+TAB_NAME = "CurrentExp.Dec15"              # 1. વીકલી એક્સપાયરી ટેબ
+MONTHLY_TAB_NAME = "Monthly_Expiry"        # 2. ચાલુ મન્થલી એક્સપાયરી ટેબ
+NEXT_MONTHLY_TAB = "Next_2_Monthly"        # 3. Next & 2nd Next Monthly (ઉપર-નીચે એક જ ટેબમાં)
 BACKUP_TAB_NAME = "Backup_History"
 TOKEN_CELL = "B1"
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
@@ -24,28 +25,15 @@ client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
 sheet = spreadsheet.worksheet(TAB_NAME)
 
-# મન્થલી ટેબ ચેક કરો, જો ન હોય તો આપમેળે બનાવીને ઉપરના લેબલ્સ/ફોર્મ્યુલા સેટ કરો
-try:
-    monthly_sheet = spreadsheet.worksheet(MONTHLY_TAB_NAME)
-except gspread.exceptions.WorksheetNotFound:
-    monthly_sheet = spreadsheet.add_worksheet(title=MONTHLY_TAB_NAME, rows="100", cols="26")
-    monthly_sheet.batch_update([
-        {"range": "F1", "values": [["Last Update:"]]},
-        {"range": "H4", "values": [["Call Writing:"]]},
-        {"range": "K4", "values": [['=IF(N4>J4, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
-        {"range": "O4", "values": [["Put Writing:"]]},
-        {"range": "L5", "values": [["PCR"]]},
-        {"range": "N5", "values": [["=IFERROR(ROUND(N4/J4, 2), 0)"]]},
-        {"range": "C6", "values": [["=SUM(C8:C28)"]]},
-        {"range": "L6", "values": [["TOTAL OI"]]},
-        {"range": "U6", "values": [["=SUM(U8:U28)"]]}
-    ], value_input_option="USER_ENTERED")
-    monthly_sheet.merge_cells("K4:M4")
+def get_or_create_tab(tab_title, rows="120", cols="26"):
+    try:
+        return spreadsheet.worksheet(tab_title)
+    except gspread.exceptions.WorksheetNotFound:
+        return spreadsheet.add_worksheet(title=tab_title, rows=rows, cols=cols)
 
-try:
-    backup_sheet = spreadsheet.worksheet(BACKUP_TAB_NAME)
-except gspread.exceptions.WorksheetNotFound:
-    backup_sheet = spreadsheet.add_worksheet(title=BACKUP_TAB_NAME, rows="5000", cols="15")
+monthly_sheet = get_or_create_tab(MONTHLY_TAB_NAME)
+next_monthly_sheet = get_or_create_tab(NEXT_MONTHLY_TAB, rows="150", cols="26")
+backup_sheet = get_or_create_tab(BACKUP_TAB_NAME, rows="5000", cols="15")
 
 def ensure_backup_top_layout():
     row4_val = backup_sheet.acell("A4").value or ""
@@ -60,16 +48,16 @@ def ensure_backup_top_layout():
         "Today Call Chg", "Today Put Chg", "Today Trend"
     ]
     top_updates = [
-        {"range": "E1", "values": [["1-Min Diff:"]]},
+        {"range": "E1", "values": [["5-Min Diff:"]]},
         {"range": "F1", "values": [["=F2-F3"]]},
         {"range": "G1", "values": [["=G2-G3"]]},
         {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
         {"range": "E2", "values": [["Latest (F5):"]]},
         {"range": "F2", "values": [["=F5"]]},
         {"range": "G2", "values": [["=G5"]]},
-        {"range": "E3", "values": [["Prev (F6):"]]},
-        {"range": "F3", "values": [["=F6"]]},
-        {"range": "G3", "values": [["=G6"]]},
+        {"range": "E3", "values": [["5m Ago (F10):"]]},
+        {"range": "F3", "values": [["=F10"]]},
+        {"range": "G3", "values": [["=G10"]]},
         {"range": "A4:N4", "values": [backup_headers]}
     ]
     backup_sheet.batch_update(top_updates, value_input_option="USER_ENTERED")
@@ -92,8 +80,8 @@ URL_CONTRACT = BASE_UPSTOX + "/option/contract"
 URL_CHAIN = BASE_UPSTOX + "/option/chain"
 URL_QUOTE = BASE_UPSTOX + "/market-quote/quotes"
 
-def get_weekly_and_monthly_expiry(headers, ist_now):
-    """Upstox માંથી સૌથી નજીકની Weekly અને ચાલુ મહિનાની Monthly એક્સપાયરી શોધે છે"""
+def get_all_expiries(headers, ist_now):
+    """Weekly, Current Monthly, Next Monthly અને 2nd Next Monthly શોધે છે"""
     try:
         resp = requests.get(
             URL_CONTRACT,
@@ -109,20 +97,23 @@ def get_weekly_and_monthly_expiry(headers, ist_now):
                 if c.get("expiry") and c.get("expiry") >= today_str
             )))
             if not expiries:
-                return None, None
+                return None, []
 
             weekly_exp = expiries[0]
-            # ચાલુ મહિના (YYYY-MM) ની છેલ્લી એક્સપાયરી તારીખ શોધો
-            curr_ym = weekly_exp[:7]
-            same_month_exps = [e for e in expiries if e.startswith(curr_ym)]
-            monthly_exp = same_month_exps[-1] if same_month_exps else expiries[-1]
-            return weekly_exp, monthly_exp
+            # દરેક મહિના (YYYY-MM) ની છેલ્લી તારીખ (Monthly Expiry) અલગ તારવો
+            month_map = {}
+            for e in expiries:
+                ym = e[:7]
+                month_map[ym] = e  # sorted હોવાથી દરેક મહિનાની છેલ્લી તારીખ સેવ થશે
+
+            monthly_list = [month_map[ym] for ym in sorted(month_map.keys())]
+            return weekly_exp, monthly_list[:3]  # [Current Monthly, Next Monthly, 2nd Next Monthly]
     except Exception as e:
         print(f"Expiry fetch error: {e}")
-    return None, None
+    return None, []
 
-def fetch_and_fill_sheet(target_sheet, headers, expiry_date, spot, net_change, ist_now):
-    """કોઈ પણ ટેબ (Weekly કે Monthly) માં Option Chain ડેટા અને ફોર્મેટિંગ ભરે છે"""
+def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, offset=0, title_label=""):
+    """કોઈ પણ ટેબમાં offset મુજબ (ઉપર offset=0, નીચે offset=30) આખું Option Chain ડેશબોર્ડ ભરે છે"""
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code} for {expiry_date}")
@@ -156,13 +147,25 @@ def fetch_and_fill_sheet(target_sheet, headers, expiry_date, spot, net_change, i
         atm_idx = (df['strike'] - final_spot).abs().idxmin()
         df = df.iloc[max(0, atm_idx - 10):min(len(df), atm_idx + 11)].reset_index(drop=True)
 
-    target_sheet.batch_clear(["A7:U45"])
-    target_sheet.format("A7:U40", {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}})
+    r1 = 1 + offset
+    r2 = 2 + offset
+    r3 = 3 + offset
+    r4 = 4 + offset
+    r5 = 5 + offset
+    r6 = 6 + offset
+    r7 = 7 + offset
+    r8 = 8 + offset
+    r13 = 13 + offset
+    r23 = 23 + offset
+    r28 = 28 + offset
+
+    target_sheet.batch_clear([f"A{r7}:U{r28 + 2}"])
+    target_sheet.format(f"A{r7}:U{r28 + 2}", {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}})
 
     now_str = ist_now.strftime("%I:%M:%S %p")
     change_str = f"{net_change:+.2f}"
 
-    near_df = df.iloc[5:16]
+    near_df = df.iloc[5:16] if len(df) >= 16 else df
     near_call_oi = int(near_df['call_oi'].sum())
     near_put_oi = int(near_df['put_oi'].sum())
     total_call_oi = int(df['call_oi'].sum())
@@ -178,40 +181,64 @@ def fetch_and_fill_sheet(target_sheet, headers, expiry_date, spot, net_change, i
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
 
-    target_sheet.batch_update([
-        {"range": "G1", "values": [[now_str]]},
-        {"range": "C2", "values": [[expiry_date]]},
-        {"range": "C3", "values": [[f"{float(final_spot):.2f}"]]},
-        {"range": "C4", "values": [[change_str]]},
-        {"range": "J4", "values": [["=SUM(J13:J23)"]]},
-        {"range": "J6", "values": [["=SUM(J8:J28)"]]},
-        {"range": "N4", "values": [["=SUM(N13:N23)"]]},
-        {"range": "N6", "values": [["=SUM(N8:N28)"]]},
-        {"range": "P5", "values": [["Today OI Chg:"]]},
-        {"range": "Q5", "values": [[f"{today_call_chg:+}"]]},
-        {"range": "R5", "values": [[f"{today_put_chg:+}"]]},
-        {"range": "S5", "values": [[today_trend_text]]}
-    ], value_input_option="USER_ENTERED")
+    try:
+        target_sheet.merge_cells(f"K{r4}:M{r4}")
+    except:
+        pass
+
+    updates = [
+        {"range": f"F{r1}", "values": [["Last Update:"]]},
+        {"range": f"G{r1}", "values": [[now_str]]},
+        {"range": f"C{r2}", "values": [[expiry_date]]},
+        {"range": f"C{r3}", "values": [[f"{float(final_spot):.2f}"]]},
+        {"range": f"C{r4}", "values": [[change_str]]},
+        {"range": f"H{r4}", "values": [["Call Writing:"]]},
+        {"range": f"J{r4}", "values": [[f"=SUM(J{r13}:J{r23})"]]},
+        {"range": f"K{r4}", "values": [[f'=IF(N{r4}>J{r4}, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
+        {"range": f"N{r4}", "values": [[f"=SUM(N{r13}:N{r23})"]]},
+        {"range": f"O{r4}", "values": [["Put Writing:"]]},
+        {"range": f"L{r5}", "values": [["PCR"]]},
+        {"range": f"N{r5}", "values": [[f"=IFERROR(ROUND(N{r4}/J{r4}, 2), 0)"]]},
+        {"range": f"P{r5}", "values": [["Today OI Chg:"]]},
+        {"range": f"Q{r5}", "values": [[f"{today_call_chg:+}"]]},
+        {"range": f"R{r5}", "values": [[f"{today_put_chg:+}"]]},
+        {"range": f"S{r5}", "values": [[today_trend_text]]},
+        {"range": f"C{r6}", "values": [[f"=SUM(C{r8}:C{r28})"]]},
+        {"range": f"J{r6}", "values": [[f"=SUM(J{r8}:J{r28})"]]},
+        {"range": f"L{r6}", "values": [["TOTAL OI"]]},
+        {"range": f"N{r6}", "values": [[f"=SUM(N{r8}:N{r28})"]]},
+        {"range": f"U{r6}", "values": [[f"=SUM(U{r8}:U{r28})"]]}
+    ]
+    if title_label:
+        updates.append({"range": f"C{r1}", "values": [[title_label]]})
+
+    target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
 
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
     green_bg = {"red": 0.72, "green": 0.88, "blue": 0.80}
-    target_sheet.format("C4", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-
     banner_bg = green_bg if is_bullish else red_bg
-    target_sheet.format("K4:M4", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-
     today_bg = green_bg if is_today_bullish else red_bg
-    target_sheet.format("P5", {"textFormat": {"bold": True}})
-    target_sheet.format("Q5", {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format("R5", {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format("S5", {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
-    target_sheet.update(range_name=START_RANGE, values=[COLUMNS] + df.values.tolist(), value_input_option="USER_ENTERED")
-    target_sheet.format("C7:U7", {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    if title_label:
+        target_sheet.format(f"C{r1}", {"backgroundColor": {"red": 0.85, "green": 0.92, "blue": 1.0}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"C{r3}", {"backgroundColor": red_bg, "textFormat": {"bold": True}})
+    target_sheet.format(f"C{r4}", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"J{r4}", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"N{r4}", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"K{r4}:M{r4}", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"C{r6}", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"U{r6}", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"P{r5}", {"textFormat": {"bold": True}})
+    target_sheet.format(f"Q{r5}", {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"R{r5}", {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    target_sheet.format(f"S{r5}", {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+
+    target_sheet.update(range_name=f"C{r7}", values=[COLUMNS] + df.values.tolist(), value_input_option="USER_ENTERED")
+    target_sheet.format(f"C{r7}:U{r7}", {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
     if final_spot > 0 and not df.empty:
         df['strike'] = pd.to_numeric(df['strike'], errors='coerce')
-        atm_row_num = 8 + int((df['strike'] - float(final_spot)).abs().idxmin())
+        atm_row_num = r8 + int((df['strike'] - float(final_spot)).abs().idxmin())
         target_sheet.format(f"C{atm_row_num}:U{atm_row_num}", {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}})
 
     return {
@@ -236,7 +263,7 @@ def run_once():
 
     headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
 
-    weekly_exp, monthly_exp = get_weekly_and_monthly_expiry(headers, ist_now)
+    weekly_exp, monthly_list = get_all_expiries(headers, ist_now)
     if not weekly_exp:
         print("❌ Expiry date મળી નથી.")
         return
@@ -255,15 +282,21 @@ def run_once():
         print(f"Quote error: {e}")
 
     # 1. Weekly Sheet Update
-    w_res = fetch_and_fill_sheet(sheet, headers, weekly_exp, spot, net_change, ist_now)
+    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, offset=0)
     if not w_res:
         return
 
-    # 2. Monthly Sheet Update
-    if monthly_exp:
-        fetch_and_fill_sheet(monthly_sheet, headers, monthly_exp, spot, net_change, ist_now)
+    # 2. Current Monthly Sheet Update
+    if len(monthly_list) >= 1:
+        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, offset=0, title_label="CURRENT MONTHLY")
 
-    # 3. Backup History Update (Weekly ના આધારે)
+    # 3. Next Monthly (ઉપર offset=0) & 2nd Next Monthly (નીચે offset=30) એક જ ટેબમાં
+    if len(monthly_list) >= 2:
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, offset=0, title_label="NEXT MONTHLY")
+    if len(monthly_list) >= 3:
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, offset=30, title_label="2ND NEXT MONTHLY")
+
+    # 4. Backup History Update (Weekly ના આધારે)
     date_str = ist_now.strftime("%Y-%m-%d")
     now_str = ist_now.strftime("%I:%M:%S %p")
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
@@ -279,8 +312,7 @@ def run_once():
     ]
     backup_sheet.insert_row(backup_row, index=5, value_input_option="USER_ENTERED")
 
-    backup_sheet.format("A5:D5", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("I5:K5", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("A5:N5", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
     backup_sheet.format("E5", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
     backup_sheet.format("F5", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
     backup_sheet.format("G5", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
@@ -295,8 +327,8 @@ def run_once():
         {"range": "H1", "values": [['=IF(G1>F1, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
         {"range": "F2", "values": [["=F5"]]},
         {"range": "G2", "values": [["=G5"]]},
-        {"range": "F3", "values": [["=F6"]]},
-        {"range": "G3", "values": [["=G6"]]}
+        {"range": "F3", "values": [["=F10"]]},
+        {"range": "G3", "values": [["=G10"]]}
     ], value_input_option="USER_ENTERED")
 
     try:
@@ -311,7 +343,7 @@ def run_once():
     except Exception as e:
         print(f"Color format note: {e}")
 
-    print(f"✅ Updated Weekly ({weekly_exp}) & Monthly ({monthly_exp}) @ {now_str}")
+    print(f"✅ All 4 Expiries Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
 
 if __name__ == "__main__":
     run_once()
