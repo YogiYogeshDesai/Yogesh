@@ -8,7 +8,7 @@ import datetime as dt
 SERVICE_ACCOUNT_JSON = "gifted-kit-464813-m4.json"
 SHEET_NAME = "Upstox_Option_Chain"
 TAB_NAME = "CurrentExp.Dec15"
-BACKUP_TAB_NAME = "Backup_History"  # આ નામની નવી શીટમાં બેકઅપ સેવ થશે
+BACKUP_TAB_NAME = "Backup_History"
 TOKEN_CELL = "B1"
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
 START_RANGE = "C7"
@@ -23,7 +23,7 @@ client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
 sheet = spreadsheet.worksheet(TAB_NAME)
 
-# બેકઅપ શીટ ચેક કરો, જો ન હોય તો આપમેળે બનાવીને હેડર મૂકો
+# બેકઅપ શીટ ચેક કરો, જો ન હોય તો બનાવીને હેડર મૂકો
 try:
     backup_sheet = spreadsheet.worksheet(BACKUP_TAB_NAME)
 except gspread.exceptions.WorksheetNotFound:
@@ -36,7 +36,8 @@ except gspread.exceptions.WorksheetNotFound:
     backup_sheet.append_row(backup_headers, value_input_option="USER_ENTERED")
     backup_sheet.format("A1:K1", {
         "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9},
-        "textFormat": {"bold": True}
+        "textFormat": {"bold": True},
+        "horizontalAlignment": "CENTER"
     })
 
 COLUMNS = [
@@ -187,12 +188,21 @@ def run_once():
         atm_row_num = 8 + int((df['strike'] - float(final_spot)).abs().idxmin())
         sheet.format(f"C{atm_row_num}:U{atm_row_num}", {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}})
 
-    # 4. નવી શીટ (Backup_History) માં ડેટા સેવ કરો
+    # 4. નવી શીટ (Backup_History) માં સૌથી ઉપર (Row 2) કલરફુલ ડેટા ઉમેરો
     backup_row = [
         date_str, now_str, expiry_date, round(float(final_spot), 2), change_str,
         near_call_oi, near_put_oi, sentiment_text, pcr_val, total_call_oi, total_put_oi
     ]
-    backup_sheet.append_row(backup_row, value_input_option="USER_ENTERED")
+    backup_sheet.insert_row(backup_row, index=2, value_input_option="USER_ENTERED")
+
+    # Row 2 ને બીજા ફોટા જેવું કલરફુલ બનાવવા માટે
+    white_bg = {"red": 1.0, "green": 1.0, "blue": 1.0}
+    backup_sheet.format("A2:D2", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("I2:K2", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("E2", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("F2", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("G2", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.format("H2", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
     print(f"✅ Updated & Backed up @ {now_str} | Spot={final_spot} | {sentiment_text}")
 
