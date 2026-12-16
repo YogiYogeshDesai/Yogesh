@@ -290,11 +290,13 @@ def run_once():
     if len(monthly_list) >= 1:
         fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, offset=0, title_label="CURRENT MONTHLY")
 
-    # 3. Next Monthly (ઉપર offset=0) & 2nd Next Monthly (નીચે offset=30) એક જ ટેબમાં
+        # 3. Next Month (દા.ત. JAN EXPIRY) & 2nd Next Month (દા.ત. FEB EXPIRY) ઓટોમેટિક નામ સાથે
     if len(monthly_list) >= 2:
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, offset=0, title_label="NEXT MONTHLY")
+        m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, offset=0, title_label=m1_name)
     if len(monthly_list) >= 3:
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, offset=30, title_label="2ND NEXT MONTHLY")
+        m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, offset=30, title_label=m2_name)
 
     # 4. Backup History Update (Weekly ના આધારે)
     date_str = ist_now.strftime("%Y-%m-%d")
