@@ -8,6 +8,7 @@ import datetime as dt
 SERVICE_ACCOUNT_JSON = "gifted-kit-464813-m4.json"
 SHEET_NAME = "Upstox_Option_Chain"
 TAB_NAME = "CurrentExp.Dec15"
+BACKUP_TAB_NAME = "Backup_History"  # આ નામની નવી શીટમાં બેકઅપ સેવ થશે
 TOKEN_CELL = "B1"
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
 START_RANGE = "C7"
@@ -21,6 +22,22 @@ creds = ServiceAccountCredentials.from_json_keyfile_name(SERVICE_ACCOUNT_JSON, s
 client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
 sheet = spreadsheet.worksheet(TAB_NAME)
+
+# બેકઅપ શીટ ચેક કરો, જો ન હોય તો આપમેળે બનાવીને હેડર મૂકો
+try:
+    backup_sheet = spreadsheet.worksheet(BACKUP_TAB_NAME)
+except gspread.exceptions.WorksheetNotFound:
+    backup_sheet = spreadsheet.add_worksheet(title=BACKUP_TAB_NAME, rows="5000", cols="12")
+    backup_headers = [
+        "Date", "Time", "Expiry", "Spot Price", "Net Change",
+        "Call Writing (13:23)", "Put Writing (13:23)", "Sentiment",
+        "PCR", "Total Call OI (8:28)", "Total Put OI (8:28)"
+    ]
+    backup_sheet.append_row(backup_headers, value_input_option="USER_ENTERED")
+    backup_sheet.format("A1:K1", {
+        "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9},
+        "textFormat": {"bold": True}
+    })
 
 COLUMNS = [
     'call_vol','call_iv','call_vega','call_gamma','call_theta','call_delta',
@@ -46,7 +63,6 @@ def get_nearest_expiry(headers, ist_now):
         if resp.status_code == 200:
             contracts = resp.json().get("data", []) or []
             today_str = ist_now.strftime("%Y-%m-%d")
-            # આજની અથવા તેના પછીની બધી એક્સપાયરી તારીખો ફિલ્ટર કરો
             expiries = sorted(list(set(
                 c.get("expiry") for c in contracts
                 if c.get("expiry") and c.get("expiry") >= today_str
@@ -126,10 +142,11 @@ def run_once():
         atm_idx = (df['strike'] - final_spot).abs().idxmin()
         df = df.iloc[max(0, atm_idx - 10):min(len(df), atm_idx + 11)].reset_index(drop=True)
 
-    # 3. Sheet Update
+    # 3. Main Sheet Update
     sheet.batch_clear(["A7:U45"])
     sheet.format("A7:U40", {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}})
 
+    date_str = ist_now.strftime("%Y-%m-%d")
     now_str = ist_now.strftime("%I:%M:%S %p")
     change_str = f"{net_change:+.2f}"
 
@@ -148,9 +165,18 @@ def run_once():
     green_bg = {"red": 0.72, "green": 0.88, "blue": 0.80}
     sheet.format("C4", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
-    # Row 13 થી Row 23 (df.iloc[5:16]) મુજબ Bullish / Bearish કલર
+    # Row 13 થી Row 23 (df.iloc[5:16]) મુજબ ગણતરી
     near_df = df.iloc[5:16]
-    banner_bg = green_bg if near_df['put_oi'].sum() > near_df['call_oi'].sum() else red_bg
+    near_call_oi = int(near_df['call_oi'].sum())
+    near_put_oi = int(near_df['put_oi'].sum())
+    total_call_oi = int(df['call_oi'].sum())
+    total_put_oi = int(df['put_oi'].sum())
+
+    is_bullish = near_put_oi > near_call_oi
+    sentiment_text = "PUT WRITING (BULLISH)" if is_bullish else "CALL WRITING (BEARISH)"
+    pcr_val = round(near_put_oi / near_call_oi, 2) if near_call_oi > 0 else 0
+
+    banner_bg = green_bg if is_bullish else red_bg
     sheet.format("K4:M4", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
 
     sheet.update(range_name=START_RANGE, values=[COLUMNS] + df.values.tolist(), value_input_option="USER_ENTERED")
@@ -161,7 +187,14 @@ def run_once():
         atm_row_num = 8 + int((df['strike'] - float(final_spot)).abs().idxmin())
         sheet.format(f"C{atm_row_num}:U{atm_row_num}", {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}})
 
-    print(f"✅ Updated @ {now_str} | Expiry={expiry_date} | Spot={final_spot} ({change_str})")
+    # 4. નવી શીટ (Backup_History) માં ડેટા સેવ કરો
+    backup_row = [
+        date_str, now_str, expiry_date, round(float(final_spot), 2), change_str,
+        near_call_oi, near_put_oi, sentiment_text, pcr_val, total_call_oi, total_put_oi
+    ]
+    backup_sheet.append_row(backup_row, value_input_option="USER_ENTERED")
+
+    print(f"✅ Updated & Backed up @ {now_str} | Spot={final_spot} | {sentiment_text}")
 
 if __name__ == "__main__":
     run_once()
