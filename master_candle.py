@@ -43,7 +43,6 @@ headers = {
 }
 
 COMPLETE_URL = "https:" + "//assets." + "upstox." + "com/market-quote/instruments/exchange/complete.json.gz"
-# Upstox V2 Intraday API (1minute / 30minute સપોર્ટ કરે છે; 5m અને 15m માટે આપણે 1minute માંથી બનાવીશું!)
 CANDLE_API = "https:" + "//api." + "upstox." + "com/v2/historical-candle/intraday"
 
 def get_fno_stocks():
@@ -57,7 +56,6 @@ def get_fno_stocks():
     return dict(zip(eq_df['trading_symbol'], eq_df['instrument_key']))
 
 def resample_candles(raw_candles, timeframe_min):
-    # 1minute કેન્ડલમાંથી 5m કે 15m કેન્ડલ બનાવવી (કારણ કે Upstox V2 Intraday API માત્ર 1minute અને 30minute આપે છે!)
     if not raw_candles:
         return []
     df = pd.DataFrame(raw_candles, columns=["time", "open", "high", "low", "close", "vol", "oi"])
@@ -71,7 +69,6 @@ def resample_candles(raw_candles, timeframe_min):
         "close": "last"
     }).dropna().reset_index()
     
-    # લેટેસ્ટ કેન્ડલ સૌથી ઉપર (index 0) રહે તે રીતે ઉલટાવો
     ohlc = ohlc.iloc[::-1].reset_index(drop=True)
     result = []
     for _, r in ohlc.iterrows():
@@ -99,14 +96,20 @@ def check_master_candle(candles, tf_label):
                 break
         
         if all_inside and inside_count >= 4:
+            # Priority: 1 = Breakout Above, 2 = Breakdown Below, 3 = Inside Range
             if curr_close > mc_high:
                 status = f"🟢 BREAKOUT ABOVE ({inside_count} Candles)"
+                priority = 1
             elif curr_close < mc_low:
                 status = f"🔴 BREAKDOWN BELOW ({inside_count} Candles)"
+                priority = 2
             else:
                 status = f"🟡 INSIDE RANGE ({inside_count} Candles)"
+                priority = 3
                 
             return {
+                "priority": priority,
+                "inside_count": inside_count,
                 "tf": tf_label,
                 "mc_time": mc_time,
                 "mc_high": mc_high,
@@ -121,12 +124,11 @@ def run_scanner():
     now_str = dt.datetime.now(ist).strftime("%d-%m-%Y %H:%M:%S")
     
     stocks = get_fno_stocks()
-    results = [["Stock Symbol", "Timeframe", "Master Candle Time", "MC High", "MC Low", "Current Price (LTP)", "Status", "Last Updated"]]
-    
+    raw_results = []
     api_success_count = 0
+
     for symbol, inst_key in stocks.items():
         encoded_key = inst_key.replace("|", "%7C")
-        # Upstox V2 Intraday API માં સાચો URL '1minute' છે!
         url = f"{CANDLE_API}/{encoded_key}/1minute"
         
         try:
@@ -135,28 +137,96 @@ def run_scanner():
                 api_success_count += 1
                 raw_candles = res["data"]["candles"]
                 
-                # 15-Minute અને 5-Minute બંને ચેક કરો
                 for tf in (15, 5):
                     tf_candles = resample_candles(raw_candles, tf)
                     mc_data = check_master_candle(tf_candles, f"{tf} Min")
                     if mc_data:
-                        results.append([
-                            symbol,
-                            mc_data["tf"],
-                            mc_data["mc_time"],
-                            mc_data["mc_high"],
-                            mc_data["mc_low"],
-                            mc_data["ltp"],
-                            mc_data["status"],
-                            now_str
-                        ])
+                        raw_results.append({
+                            "priority": mc_data["priority"],
+                            "inside_count": mc_data["inside_count"],
+                            "row": [
+                                symbol,
+                                mc_data["tf"],
+                                mc_data["mc_time"],
+                                mc_data["mc_high"],
+                                mc_data["mc_low"],
+                                mc_data["ltp"],
+                                mc_data["status"],
+                                now_str
+                            ]
+                        })
             time.sleep(0.05)
         except Exception:
             continue
 
+    # Sorting: સૌથી પહેલા Breakout (1), પછી Breakdown (2), પછી Inside Range (3)
+    # અને તેની અંદર જેટલી વધુ Candles હોય તે ઉપર રહેશે!
+    raw_results.sort(key=lambda x: (x["priority"], -x["inside_count"]))
+
+    header_row = ["Stock Symbol", "Timeframe", "Master Candle Time", "MC High", "MC Low", "Current Price (LTP)", "Status", "Last Updated"]
+    final_rows = [header_row] + [item["row"] for item in raw_results]
+
     new_sheet.clear()
-    if len(results) > 1:
-        new_sheet.update(values=results, range_name="A1")
+    if len(final_rows) > 1:
+        new_sheet.update(values=final_rows, range_name="A1")
+        
+        total_rows = len(final_rows)
+        border_style = {"style": "SOLID", "color": {"red": 0.7, "green": 0.7, "blue": 0.7}}
+        borders = {"top": border_style, "bottom": border_style, "left": border_style, "right": border_style}
+        
+        formats = [
+            # Header Row Styling (ઘેરો ભૂરો બેકગ્રાઉન્ડ + સફેદ બોલ્ડ અક્ષર)
+            {
+                "range": "A1:H1",
+                "format": {
+                    "backgroundColor": {"red": 0.15, "green": 0.30, "blue": 0.55},
+                    "textFormat": {"foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "bold": True},
+                    "horizontalAlignment": "CENTER",
+                    "borders": borders
+                }
+            },
+            # બધા ડેટા સેલમાં બોર્ડર અને સેન્ટર એલાઇનમેન્ટ
+            {
+                "range": f"A2:H{total_rows}",
+                "format": {
+                    "backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0},
+                    "textFormat": {"bold": False},
+                    "horizontalAlignment": "CENTER",
+                    "borders": borders
+                }
+            },
+            # Stock Symbol કોલમ બોલ્ડ
+            {
+                "range": f"A2:A{total_rows}",
+                "format": {"textFormat": {"bold": True}}
+            }
+        ]
+        
+        # દરેક રો ના Status મુજબ કલર આપવા
+        green_bg = {"red": 0.72, "green": 0.90, "blue": 0.78}
+        red_bg = {"red": 0.96, "green": 0.78, "blue": 0.78}
+        yellow_bg = {"red": 1.0, "green": 0.96, "blue": 0.80}
+        
+        for idx, item in enumerate(raw_results, start=2):
+            if item["priority"] == 1:
+                row_bg = green_bg
+            elif item["priority"] == 2:
+                row_bg = red_bg
+            else:
+                row_bg = yellow_bg
+                
+            formats.append({
+                "range": f"G{idx}",
+                "format": {"backgroundColor": row_bg, "textFormat": {"bold": True}}
+            })
+            # Breakout અથવા Breakdown હોય તો આખી લાઇન હાઇલાઇટ કરવી
+            if item["priority"] in (1, 2):
+                formats.append({
+                    "range": f"A{idx}:H{idx}",
+                    "format": {"backgroundColor": row_bg, "textFormat": {"bold": True}}
+                })
+                
+        new_sheet.batch_format(formats)
     else:
         new_sheet.update(values=[[f"No Master Candle Stocks Found (Valid API: {api_success_count}/{len(stocks)})"], [f"Last Checked: {now_str}"]], range_name="A1")
 
