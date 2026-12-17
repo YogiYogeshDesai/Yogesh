@@ -1,4 +1,6 @@
 import os
+import io
+import gzip
 import json
 import time
 import requests
@@ -21,7 +23,6 @@ p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
 p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
 scope = [p1, p2]
 
-# તમારા main.py મુજબ જ GitHub Secret વાપરે છે
 creds_dict = json.loads(os.environ.get("GCP_CREDENTIALS"))
 creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
 client = gspread.authorize(creds)
@@ -39,16 +40,22 @@ except gspread.exceptions.WorksheetNotFound:
 
 headers = {
     "Accept": "application/json",
-    "Authorization": f"Bearer {ACCESS_TOKEN}"
+    "Authorization": f"Bearer {ACCESS_TOKEN}",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 }
 
-# પૂરા અને સાચા Upstox API URLs
 ASSETS_BASE = "https:" + "//assets." + "upstox." + "com/market-quote/instruments/exchange"
 API_BASE = "https:" + "//api." + "upstox." + "com/v2/historical-candle/intraday"
 
+def fetch_gzip_json(url):
+    resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+    resp.raise_for_status()
+    with gzip.GzipFile(fileobj=io.BytesIO(resp.content)) as f:
+        return pd.read_json(f)
+
 def get_fno_stocks():
-    df = pd.read_json(f"{ASSETS_BASE}/NSE.json.gz", compression='gzip')
-    nfo_df = pd.read_json(f"{ASSETS_BASE}/NFO.json.gz", compression='gzip')
+    df = fetch_gzip_json(f"{ASSETS_BASE}/NSE.json.gz")
+    nfo_df = fetch_gzip_json(f"{ASSETS_BASE}/NFO.json.gz")
     fno_symbols = nfo_df[nfo_df['instrument_type'] == 'FUT']['underlying_symbol'].unique().tolist()
     
     eq_df = df[(df['segment'] == 'NSE_EQ') & (df['trading_symbol'].isin(fno_symbols))]
