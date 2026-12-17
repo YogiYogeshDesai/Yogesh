@@ -62,33 +62,46 @@ def get_fno_stocks():
     return dict(zip(eq_df['trading_symbol'], eq_df['instrument_key']))
 
 def check_master_candle(candles):
-    if len(candles) < 6:
+    # આજના દિવસની બધી પૂરી થયેલી કેન્ડલ્સમાં Master Candle શોધશે (ઓછામાં ઓછી 3 Inside Candles)
+    if len(candles) < 5:
         return None
     
-    mc = candles[5]
-    mc_time, mc_open, mc_high, mc_low, mc_close = mc[0], mc[1], mc[2], mc[3], mc[4]
-    inside_candles = [candles[4], candles[3], candles[2], candles[1]]
-    
-    for c in inside_candles:
-        c_high, c_low = c[2], c[3]
-        if c_high > mc_high or c_low < mc_low:
-            return None
-            
     curr_close = candles[0][4]
-    if curr_close > mc_high:
-        status = "🟢 BREAKOUT ABOVE"
-    elif curr_close < mc_low:
-        status = "🔴 BREAKDOWN BELOW"
-    else:
-        status = "🟡 INSIDE RANGE"
+    
+    # index 4 થી લઈને આજના દિવસની જૂની કેન્ડલ્સ સુધી ચેક કરો (ઓછામાં ઓછી 3 કેન્ડલ અંદર હોવી જોઈએ)
+    for mc_idx in range(4, min(len(candles), 20)):
+        mc = candles[mc_idx]
+        mc_time, mc_open, mc_high, mc_low, mc_close = mc[0], mc[1], mc[2], mc[3], mc[4]
         
-    return {
-        "mc_time": mc_time,
-        "mc_high": mc_high,
-        "mc_low": mc_low,
-        "ltp": curr_close,
-        "status": status
-    }
+        # mc_idx પછીની અને index 1 (છેલ્લી બંધ થયેલી કેન્ડલ) સુધીની બધી કેન્ડલ અંદર હોવી જોઈએ
+        inside_count = 0
+        all_inside = True
+        for i in range(1, mc_idx):
+            c_high, c_low = candles[i][2], candles[i][3]
+            if c_high <= mc_high and c_low >= mc_low:
+                inside_count += 1
+            else:
+                all_inside = False
+                break
+        
+        # જો ઓછામાં ઓછી 3 કેન્ડલ અંદર હોય (તમે 3 ને બદલે 4 પણ રાખી શકો છો)
+        if all_inside and inside_count >= 3:
+            if curr_close > mc_high:
+                status = f"🟢 BREAKOUT ABOVE ({inside_count} Candles)"
+            elif curr_close < mc_low:
+                status = f"🔴 BREAKDOWN BELOW ({inside_count} Candles)"
+            else:
+                status = f"🟡 INSIDE RANGE ({inside_count} Candles)"
+                
+            return {
+                "mc_time": mc_time,
+                "mc_high": mc_high,
+                "mc_low": mc_low,
+                "ltp": curr_close,
+                "status": status
+            }
+            
+    return None
 
 def run_scanner():
     ist = pytz.timezone('Asia/Kolkata')
