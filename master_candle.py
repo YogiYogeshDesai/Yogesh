@@ -136,7 +136,7 @@ def run_scanner():
                 raw_candles = res["data"]["candles"]
                 
                 # 15-Minute અને 5-Minute બંને ચેક કરો
-                for tf in:
+                for tf in (15, 5):
                     tf_candles = resample_candles(raw_candles, tf)
                     mc_data = check_master_candle(tf_candles, f"{tf} Min")
                     if mc_data:
