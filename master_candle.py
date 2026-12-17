@@ -96,7 +96,6 @@ def check_master_candle(candles, tf_label):
                 break
         
         if all_inside and inside_count >= 4:
-            # Priority: 1 = Breakout Above, 2 = Breakdown Below, 3 = Inside Range
             if curr_close > mc_high:
                 status = f"🟢 BREAKOUT ABOVE ({inside_count} Candles)"
                 priority = 1
@@ -112,9 +111,9 @@ def check_master_candle(candles, tf_label):
                 "inside_count": inside_count,
                 "tf": tf_label,
                 "mc_time": mc_time,
-                "mc_high": mc_high,
-                "mc_low": mc_low,
-                "ltp": curr_close,
+                "mc_high": round(float(mc_high), 2),
+                "mc_low": round(float(mc_low), 2),
+                "ltp": round(float(curr_close), 2),
                 "status": status
             }
     return None
@@ -123,11 +122,16 @@ def run_scanner():
     ist = pytz.timezone('Asia/Kolkata')
     ist_now = dt.datetime.now(ist)
     mins = ist_now.hour * 60 + ist_now.minute
+    
+    # માર્કેટ બંધ હોય ત્યારે (9:00 AM પહેલાં, 3:45 PM પછી, અને શનિ-રવિ) સ્કિપ કરશે
     if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
         print("⏸️ Market closed. Skipping update.")
         return
 
     now_str = ist_now.strftime("%d-%m-%Y %H:%M:%S")
+    stocks = get_fno_stocks()
+    raw_results = []
+    api_success_count = 0
 
     for symbol, inst_key in stocks.items():
         encoded_key = inst_key.replace("|", "%7C")
@@ -161,8 +165,6 @@ def run_scanner():
         except Exception:
             continue
 
-    # Sorting: સૌથી પહેલા Breakout (1), પછી Breakdown (2), પછી Inside Range (3)
-    # અને તેની અંદર જેટલી વધુ Candles હોય તે ઉપર રહેશે!
     raw_results.sort(key=lambda x: (x["priority"], -x["inside_count"]))
 
     header_row = ["Stock Symbol", "Timeframe", "Master Candle Time", "MC High", "MC Low", "Current Price (LTP)", "Status", "Last Updated"]
@@ -170,14 +172,14 @@ def run_scanner():
 
     new_sheet.clear()
     if len(final_rows) > 1:
-        new_sheet.update(values=final_rows, range_name="A1")
+        new_sheet.update(values=final_rows, range_name="A1", value_input_option="USER_ENTERED")
         
         total_rows = len(final_rows)
         border_style = {"style": "SOLID", "color": {"red": 0.7, "green": 0.7, "blue": 0.7}}
         borders = {"top": border_style, "bottom": border_style, "left": border_style, "right": border_style}
         
         formats = [
-            # Header Row Styling (ઘેરો ભૂરો બેકગ્રાઉન્ડ + સફેદ બોલ્ડ અક્ષર)
+            # Header Row Styling
             {
                 "range": "A1:H1",
                 "format": {
@@ -187,7 +189,7 @@ def run_scanner():
                     "borders": borders
                 }
             },
-            # બધા ડેટા સેલમાં બોર્ડર અને સેન્ટર એલાઇનમેન્ટ
+            # સામાન્ય કોલમ (A, B, C, G, H) સેન્ટર એલાઇનમેન્ટ અને બોર્ડર
             {
                 "range": f"A2:H{total_rows}",
                 "format": {
@@ -197,6 +199,14 @@ def run_scanner():
                     "borders": borders
                 }
             },
+            # MC High (D), MC Low (E), અને LTP (F) માં 2 Decimal (0.00) અને Right Alignment
+            {
+                "range": f"D2:F{total_rows}",
+                "format": {
+                    "numberFormat": {"type": "NUMBER", "pattern": "0.00"},
+                    "horizontalAlignment": "RIGHT"
+                }
+            },
             # Stock Symbol કોલમ બોલ્ડ
             {
                 "range": f"A2:A{total_rows}",
@@ -204,7 +214,6 @@ def run_scanner():
             }
         ]
         
-        # દરેક રો ના Status મુજબ કલર આપવા
         green_bg = {"red": 0.72, "green": 0.90, "blue": 0.78}
         red_bg = {"red": 0.96, "green": 0.78, "blue": 0.78}
         yellow_bg = {"red": 1.0, "green": 0.96, "blue": 0.80}
@@ -221,7 +230,6 @@ def run_scanner():
                 "range": f"G{idx}",
                 "format": {"backgroundColor": row_bg, "textFormat": {"bold": True}}
             })
-            # Breakout અથવા Breakdown હોય તો આખી લાઇન હાઇલાઇટ કરવી
             if item["priority"] in (1, 2):
                 formats.append({
                     "range": f"A{idx}:H{idx}",
