@@ -36,7 +36,8 @@ p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
 p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
 scope = [p1, p2]
 
-creds = ServiceAccountCredentials.from_json_keyfile_name(SERVICE_ACCOUNT_JSON, scope)
+creds_dict = json.loads(os.environ.get("GCP_CREDENTIALS"))
+creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
 client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
 sheet = spreadsheet.worksheet(TAB_NAME)
