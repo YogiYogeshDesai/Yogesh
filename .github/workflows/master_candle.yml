@@ -1,0 +1,24 @@
+name: Master Candle Scanner
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 3-10 * * 1-5'
+
+jobs:
+  run-scanner:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install libraries
+        run: pip install requests pandas gspread oauth2client pytz
+
+      - name: Run Master Candle Script
+        run: python master_candle.py
