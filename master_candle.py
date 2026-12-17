@@ -1,7 +1,10 @@
 import os
+import io
+import gzip
 import json
 import time
 import requests
+import pandas as pd
 import gspread
 from oauth2client.service_account import ServiceAccountCredentials
 import datetime as dt
@@ -28,7 +31,7 @@ client = gspread.authorize(creds)
 old_sheet = client.open(OLD_SHEET_NAME).worksheet(OLD_TAB_NAME)
 ACCESS_TOKEN = old_sheet.acell(TOKEN_CELL).value.strip()
 
-# નવી શીટ ઓપન કરો (જો Scanner_Results ટેબ ન હોય તો ઓટોમેટિક બની જશે)
+# નવી શીટ ઓપન કરો
 new_spreadsheet = client.open(NEW_SHEET_NAME)
 try:
     new_sheet = new_spreadsheet.worksheet(NEW_TAB_NAME)
@@ -37,39 +40,26 @@ except gspread.exceptions.WorksheetNotFound:
 
 headers = {
     "Accept": "application/json",
-    "Authorization": f"Bearer {ACCESS_TOKEN}"
+    "Authorization": f"Bearer {ACCESS_TOKEN}",
+    "User-Agent": "Mozilla/5.0"
 }
 
-SEARCH_API = "https:" + "//api." + "upstox." + "com/v2/instruments/search"
+COMPLETE_URL = "https:" + "//assets." + "upstox." + "com/market-quote/instruments/exchange/complete.json.gz"
 CANDLE_API = "https:" + "//api." + "upstox." + "com/v2/historical-candle/intraday"
 
 def get_fno_stocks():
-    # Upstox Instrument Search API દ્વારા બધા F&O સ્ટોક્સ મેળવવા (કોઈ 403 એરર નહીં આવે)
-    fno_stocks = {}
-    page = 1
-    while True:
-        params = {
-            "exchange": "NSE",
-            "segment": "FO",
-            "instrument_type": "FUT",
-            "expiry": "current_month",
-            "page_number": page,
-            "records": 100
-        }
-        res = requests.get(SEARCH_API, headers=headers, params=params, timeout=15).json()
-        data = res.get("data", [])
-        if not data:
-            break
-        for item in data:
-            u_key = item.get("underlying_key", "")
-            u_sym = item.get("underlying_symbol", "")
-            # માત્ર Equity (NSE_EQ) સ્ટોક્સ જ લેવા (NIFTY/BANKNIFTY ઇન્ડેક્સ છોડીને)
-            if u_key.startswith("NSE_EQ|") and u_sym:
-                fno_stocks[u_sym] = u_key
-        if len(data) < 100:
-            break
-        page += 1
-    return fno_stocks
+    # complete.json.gz માંથી બધા F&O સ્ટોક્સ મેળવવા (આ URL 100% કામ કરે છે)
+    resp = requests.get(COMPLETE_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+    resp.raise_for_status()
+    with gzip.GzipFile(fileobj=io.BytesIO(resp.content)) as f:
+        df = pd.read_json(f)
+    
+    # NSE_FO માં FUT સ્ટોક્સ શોધવા
+    fno_symbols = df[(df['segment'] == 'NSE_FO') & (df['instrument_type'] == 'FUT')]['underlying_symbol'].dropna().unique().tolist()
+    
+    # NSE_EQ માંથી તેમના instrument_key લેવા
+    eq_df = df[(df['segment'] == 'NSE_EQ') & (df['trading_symbol'].isin(fno_symbols))]
+    return dict(zip(eq_df['trading_symbol'], eq_df['instrument_key']))
 
 def check_master_candle(candles):
     if len(candles) < 6:
