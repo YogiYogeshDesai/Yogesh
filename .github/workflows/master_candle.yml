@@ -21,4 +21,6 @@ jobs:
         run: pip install requests pandas gspread oauth2client pytz
 
       - name: Run Master Candle Script
+        env:
+          GCP_CREDENTIALS: ${{ secrets.GCP_CREDENTIALS }}
         run: python master_candle.py
