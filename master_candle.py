@@ -121,11 +121,13 @@ def check_master_candle(candles, tf_label):
 
 def run_scanner():
     ist = pytz.timezone('Asia/Kolkata')
-    now_str = dt.datetime.now(ist).strftime("%d-%m-%Y %H:%M:%S")
-    
-    stocks = get_fno_stocks()
-    raw_results = []
-    api_success_count = 0
+    ist_now = dt.datetime.now(ist)
+    mins = ist_now.hour * 60 + ist_now.minute
+    if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
+        print("⏸️ Market closed. Skipping update.")
+        return
+
+    now_str = ist_now.strftime("%d-%m-%Y %H:%M:%S")
 
     for symbol, inst_key in stocks.items():
         encoded_key = inst_key.replace("|", "%7C")
