@@ -1,3 +1,5 @@
+import os                                                    # <-- નવું
+import json                                                  # <-- નવું
 import requests
 import pandas as pd
 import gspread
@@ -5,7 +7,7 @@ from oauth2client.service_account import ServiceAccountCredentials
 import datetime as dt
 
 # ====== CONFIG ======
-SERVICE_ACCOUNT_JSON = "gifted-kit-464813-m4.json"
+# SERVICE_ACCOUNT_JSON = "gifted-kit-464813-m4.json"         # <-- આ લાઇન કાઢી નાખો અથવા # મૂકી બંધ કરો
 SHEET_NAME = "Upstox_Option_Chain"
 TAB_NAME = "CurrentExp.Dec15"              # 1. વીકલી એક્સપાયરી ટેબ
 MONTHLY_TAB_NAME = "Monthly_Expiry"        # 2. ચાલુ મન્થલી એક્સપાયરી ટેબ
@@ -15,6 +17,20 @@ TOKEN_CELL = "B1"
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
 START_RANGE = "C7"
 # ====================
+
+p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
+p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
+scope = [p1, p2]
+
+# જૂની લાઇન: creds = ServiceAccountCredentials.from_json_keyfile_name(SERVICE_ACCOUNT_JSON, scope)
+# તેની જગ્યાએ આ ૨ નવી લાઇન મૂકો:
+creds_dict = json.loads(os.environ.get("GCP_CREDENTIALS"))   # <-- નવું
+creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope) # <-- નવું
+
+client = gspread.authorize(creds)
+spreadsheet = client.open(SHEET_NAME)
+sheet = spreadsheet.worksheet(TAB_NAME)
+
 
 p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
 p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
