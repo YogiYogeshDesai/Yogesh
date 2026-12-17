@@ -1,29 +1,32 @@
+import os
+import json
+import time
 import requests
 import pandas as pd
 import gspread
 from oauth2client.service_account import ServiceAccountCredentials
 import datetime as dt
-import time
 import pytz
 
-# ====== CONFIG (તમારા main.py મુજબ જ) ======
-SERVICE_ACCOUNT_JSON = "gifted-kit-464813-m4.json"
+# ====== CONFIG (જૂની શીટને અડ્યા વગર માત્ર B1 ટોકન વાંચશે) ======
 OLD_SHEET_NAME = "Upstox_Option_Chain"
 OLD_TAB_NAME = "CurrentExp.Dec15"
 TOKEN_CELL = "B1"
 
 NEW_SHEET_NAME = "master candle 17.12.26"
 NEW_TAB_NAME = "Scanner_Results"
-# ============================================
+# ============================================================
 
 p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
 p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
 scope = [p1, p2]
 
-creds = ServiceAccountCredentials.from_json_keyfile_name(SERVICE_ACCOUNT_JSON, scope)
+# તમારા main.py મુજબ જ GitHub Secret વાપરે છે
+creds_dict = json.loads(os.environ.get("GCP_CREDENTIALS"))
+creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
 client = gspread.authorize(creds)
 
-# જૂની શીટમાંથી Access Token લાવવા માટે
+# જૂની શીટમાંથી માત્ર Access Token વાંચવો (Read-Only)
 old_sheet = client.open(OLD_SHEET_NAME).worksheet(OLD_TAB_NAME)
 ACCESS_TOKEN = old_sheet.acell(TOKEN_CELL).value.strip()
 
@@ -39,19 +42,18 @@ headers = {
     "Authorization": f"Bearer {ACCESS_TOKEN}"
 }
 
-# બધા F&O સ્ટોક્સનું લિસ્ટ મેળવવું
+# પૂરા અને સાચા Upstox API URLs
+ASSETS_BASE = "https:" + "//assets." + "upstox." + "com/market-quote/instruments/exchange"
+API_BASE = "https:" + "//api." + "upstox." + "com/v2/historical-candle/intraday"
+
 def get_fno_stocks():
-    nse_url = "https://upstox.com"
-    df = pd.read_json(nse_url, compression='gzip')
-    
-    nfo_url = "https://upstox.com"
-    nfo_df = pd.read_json(nfo_url, compression='gzip')
+    df = pd.read_json(f"{ASSETS_BASE}/NSE.json.gz", compression='gzip')
+    nfo_df = pd.read_json(f"{ASSETS_BASE}/NFO.json.gz", compression='gzip')
     fno_symbols = nfo_df[nfo_df['instrument_type'] == 'FUT']['underlying_symbol'].unique().tolist()
     
     eq_df = df[(df['segment'] == 'NSE_EQ') & (df['trading_symbol'].isin(fno_symbols))]
     return dict(zip(eq_df['trading_symbol'], eq_df['instrument_key']))
 
-# Master Candle ચેક કરવાનું લોજિક (1 Master + 4 Inside Candles)
 def check_master_candle(candles):
     if len(candles) < 6:
         return None
@@ -81,7 +83,6 @@ def check_master_candle(candles):
         "status": status
     }
 
-# મુખ્ય સ્કેનર ફંક્શન
 def run_scanner():
     ist = pytz.timezone('Asia/Kolkata')
     now_str = dt.datetime.now(ist).strftime("%d-%m-%Y %H:%M:%S")
@@ -91,7 +92,7 @@ def run_scanner():
     
     for symbol, inst_key in stocks.items():
         encoded_key = inst_key.replace("|", "%7C")
-        url = f"https://upstox.com{encoded_key}/15minute"
+        url = f"{API_BASE}/{encoded_key}/15minute"
         
         try:
             res = requests.get(url, headers=headers, timeout=5).json()
@@ -120,4 +121,3 @@ def run_scanner():
 
 if __name__ == "__main__":
     run_scanner()
-
