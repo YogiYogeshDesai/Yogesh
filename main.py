@@ -1,5 +1,5 @@
-import os                                                    # <-- નવું
-import json                                                  # <-- નવું
+import os
+import json
 import requests
 import pandas as pd
 import gspread
@@ -7,30 +7,15 @@ from oauth2client.service_account import ServiceAccountCredentials
 import datetime as dt
 
 # ====== CONFIG ======
-# SERVICE_ACCOUNT_JSON = "gifted-kit-464813-m4.json"         # <-- આ લાઇન કાઢી નાખો અથવા # મૂકી બંધ કરો
 SHEET_NAME = "Upstox_Option_Chain"
 TAB_NAME = "CurrentExp.Dec15"              # 1. વીકલી એક્સપાયરી ટેબ
 MONTHLY_TAB_NAME = "Monthly_Expiry"        # 2. ચાલુ મન્થલી એક્સપાયરી ટેબ
-NEXT_MONTHLY_TAB = "Next_2_Monthly"        # 3. Next & 2nd Next Monthly (ઉપર-નીચે એક જ ટેબમાં)
+NEXT_MONTHLY_TAB = "Next_2_Monthly"        # 3. Next & 2nd Next Monthly
 BACKUP_TAB_NAME = "Backup_History"
 TOKEN_CELL = "B1"
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
 START_RANGE = "C7"
 # ====================
-
-p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
-p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
-scope = [p1, p2]
-
-# જૂની લાઇન: creds = ServiceAccountCredentials.from_json_keyfile_name(SERVICE_ACCOUNT_JSON, scope)
-# તેની જગ્યાએ આ ૨ નવી લાઇન મૂકો:
-creds_dict = json.loads(os.environ.get("GCP_CREDENTIALS"))   # <-- નવું
-creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope) # <-- નવું
-
-client = gspread.authorize(creds)
-spreadsheet = client.open(SHEET_NAME)
-sheet = spreadsheet.worksheet(TAB_NAME)
-
 
 p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
 p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
@@ -78,13 +63,11 @@ def ensure_backup_top_layout():
         {"range": "A4:N4", "values": [backup_headers]}
     ]
     backup_sheet.batch_update(top_updates, value_input_option="USER_ENTERED")
-    backup_sheet.format("E1:E3", {"textFormat": {"bold": True}, "horizontalAlignment": "RIGHT"})
-    backup_sheet.format("F1:G3", {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("A4:N4", {
-        "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9},
-        "textFormat": {"bold": True},
-        "horizontalAlignment": "CENTER"
-    })
+    backup_sheet.batch_format([
+        {"range": "E1:E3", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "RIGHT"}},
+        {"range": "F1:G3", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": "A4:N4", "format": {"backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
+    ])
 COLUMNS = [
     'call_vol','call_iv','call_vega','call_gamma','call_theta','call_delta',
     'call_prev_oi','call_oi','call_ltp','strike',
@@ -98,7 +81,6 @@ URL_CHAIN = BASE_UPSTOX + "/option/chain"
 URL_QUOTE = BASE_UPSTOX + "/market-quote/quotes"
 
 def get_all_expiries(headers, ist_now):
-    """Weekly, Current Monthly, Next Monthly અને 2nd Next Monthly શોધે છે"""
     try:
         resp = requests.get(
             URL_CONTRACT,
@@ -117,20 +99,18 @@ def get_all_expiries(headers, ist_now):
                 return None, []
 
             weekly_exp = expiries[0]
-            # દરેક મહિના (YYYY-MM) ની છેલ્લી તારીખ (Monthly Expiry) અલગ તારવો
             month_map = {}
             for e in expiries:
                 ym = e[:7]
-                month_map[ym] = e  # sorted હોવાથી દરેક મહિનાની છેલ્લી તારીખ સેવ થશે
+                month_map[ym] = e
 
             monthly_list = [month_map[ym] for ym in sorted(month_map.keys())]
-            return weekly_exp, monthly_list[:3]  # [Current Monthly, Next Monthly, 2nd Next Monthly]
+            return weekly_exp, monthly_list[:3]
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
 
 def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, offset=0, title_label=""):
-    """કોઈ પણ ટેબમાં offset મુજબ (ઉપર offset=0, નીચે offset=30) આખું Option Chain ડેશબોર્ડ ભરે છે"""
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code} for {expiry_date}")
@@ -177,7 +157,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     r28 = 28 + offset
 
     target_sheet.batch_clear([f"A{r7}:U{r28 + 2}"])
-    target_sheet.format(f"A{r7}:U{r28 + 2}", {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}})
 
     now_str = ist_now.strftime("%I:%M:%S %p")
     change_str = f"{net_change:+.2f}"
@@ -224,7 +203,8 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"J{r6}", "values": [[f"=SUM(J{r8}:J{r28})"]]},
         {"range": f"L{r6}", "values": [["TOTAL OI"]]},
         {"range": f"N{r6}", "values": [[f"=SUM(N{r8}:N{r28})"]]},
-        {"range": f"U{r6}", "values": [[f"=SUM(U{r8}:U{r28})"]]}
+        {"range": f"U{r6}", "values": [[f"=SUM(U{r8}:U{r28})"]]},
+        {"range": f"C{r7}", "values": [COLUMNS] + df.values.tolist()}
     ]
     if title_label:
         updates.append({"range": f"C{r1}", "values": [[title_label]]})
@@ -236,27 +216,30 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     banner_bg = green_bg if is_bullish else red_bg
     today_bg = green_bg if is_today_bullish else red_bg
 
+    formats = [
+        {"range": f"A{r7}:U{r28 + 2}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}}},
+        {"range": f"C{r3}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}}},
+        {"range": f"C{r4}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"J{r4}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"N{r4}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"K{r4}:M{r4}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"C{r6}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"U{r6}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"P{r5}", "format": {"textFormat": {"bold": True}}},
+        {"range": f"Q{r5}", "format": {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"R{r5}", "format": {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"S{r5}", "format": {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"C{r7}:U{r7}", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
+    ]
     if title_label:
-        target_sheet.format(f"C{r1}", {"backgroundColor": {"red": 0.85, "green": 0.92, "blue": 1.0}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"C{r3}", {"backgroundColor": red_bg, "textFormat": {"bold": True}})
-    target_sheet.format(f"C{r4}", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"J{r4}", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"N{r4}", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"K{r4}:M{r4}", {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"C{r6}", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"U{r6}", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"P{r5}", {"textFormat": {"bold": True}})
-    target_sheet.format(f"Q{r5}", {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"R{r5}", {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    target_sheet.format(f"S{r5}", {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-
-    target_sheet.update(range_name=f"C{r7}", values=[COLUMNS] + df.values.tolist(), value_input_option="USER_ENTERED")
-    target_sheet.format(f"C{r7}:U{r7}", {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+        formats.append({"range": f"C{r1}", "format": {"backgroundColor": {"red": 0.85, "green": 0.92, "blue": 1.0}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}})
 
     if final_spot > 0 and not df.empty:
         df['strike'] = pd.to_numeric(df['strike'], errors='coerce')
         atm_row_num = r8 + int((df['strike'] - float(final_spot)).abs().idxmin())
-        target_sheet.format(f"C{atm_row_num}:U{atm_row_num}", {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}})
+        formats.append({"range": f"C{atm_row_num}:U{atm_row_num}", "format": {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}}})
+
+    target_sheet.batch_format(formats)
 
     return {
         "final_spot": final_spot, "change_str": change_str,
@@ -307,7 +290,7 @@ def run_once():
     if len(monthly_list) >= 1:
         fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, offset=0, title_label="CURRENT MONTHLY")
 
-        # 3. Next Month (દા.ત. JAN EXPIRY) & 2nd Next Month (દા.ત. FEB EXPIRY) ઓટોમેટિક નામ સાથે
+    # 3. Next Month & 2nd Next Month
     if len(monthly_list) >= 2:
         m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
         fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, offset=0, title_label=m1_name)
@@ -315,7 +298,7 @@ def run_once():
         m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
         fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, offset=30, title_label=m2_name)
 
-    # 4. Backup History Update (Weekly ના આધારે)
+    # 4. Backup History Update
     date_str = ist_now.strftime("%Y-%m-%d")
     now_str = ist_now.strftime("%I:%M:%S %p")
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
@@ -331,14 +314,16 @@ def run_once():
     ]
     backup_sheet.insert_row(backup_row, index=5, value_input_option="USER_ENTERED")
 
-    backup_sheet.format("A5:N5", {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("E5", {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("F5", {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("G5", {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("H5", {"backgroundColor": w_res["banner_bg"], "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("L5", {"backgroundColor": red_bg if w_res["today_call_chg"] >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("M5", {"backgroundColor": green_bg if w_res["today_put_chg"] >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-    backup_sheet.format("N5", {"backgroundColor": w_res["today_bg"], "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+    backup_sheet.batch_format([
+        {"range": "A5:N5", "format": {"backgroundColor": white_bg, "textFormat": {"bold": False}, "horizontalAlignment": "CENTER"}},
+        {"range": "E5", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": "F5", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": "G5", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": "H5", "format": {"backgroundColor": w_res["banner_bg"], "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": "L5", "format": {"backgroundColor": red_bg if w_res["today_call_chg"] >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": "M5", "format": {"backgroundColor": green_bg if w_res["today_put_chg"] >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": "N5", "format": {"backgroundColor": w_res["today_bg"], "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
+    ])
 
     backup_sheet.batch_update([
         {"range": "F1", "values": [["=F2-F3"]]},
@@ -356,9 +341,11 @@ def run_once():
         g1_val = float(str(top_vals[0][1]).replace(",", "").strip()) if top_vals and len(top_vals[0]) > 1 else 0
         h1_val = str(top_vals[0][2]) if top_vals and len(top_vals[0]) > 2 else ""
 
-        backup_sheet.format("F1", {"backgroundColor": red_bg if f1_val >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-        backup_sheet.format("G1", {"backgroundColor": green_bg if g1_val >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
-        backup_sheet.format("H1", {"backgroundColor": green_bg if "BULLISH" in h1_val else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"})
+        backup_sheet.batch_format([
+            {"range": "F1", "format": {"backgroundColor": red_bg if f1_val >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+            {"range": "G1", "format": {"backgroundColor": green_bg if g1_val >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+            {"range": "H1", "format": {"backgroundColor": green_bg if "BULLISH" in h1_val else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
+        ])
     except Exception as e:
         print(f"Color format note: {e}")
 
