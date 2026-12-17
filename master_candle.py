@@ -1,10 +1,7 @@
 import os
-import io
-import gzip
 import json
 import time
 import requests
-import pandas as pd
 import gspread
 from oauth2client.service_account import ServiceAccountCredentials
 import datetime as dt
@@ -40,26 +37,39 @@ except gspread.exceptions.WorksheetNotFound:
 
 headers = {
     "Accept": "application/json",
-    "Authorization": f"Bearer {ACCESS_TOKEN}",
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    "Authorization": f"Bearer {ACCESS_TOKEN}"
 }
 
-ASSETS_BASE = "https:" + "//assets." + "upstox." + "com/market-quote/instruments/exchange"
-API_BASE = "https:" + "//api." + "upstox." + "com/v2/historical-candle/intraday"
-
-def fetch_gzip_json(url):
-    resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-    resp.raise_for_status()
-    with gzip.GzipFile(fileobj=io.BytesIO(resp.content)) as f:
-        return pd.read_json(f)
+SEARCH_API = "https:" + "//api." + "upstox." + "com/v2/instruments/search"
+CANDLE_API = "https:" + "//api." + "upstox." + "com/v2/historical-candle/intraday"
 
 def get_fno_stocks():
-    df = fetch_gzip_json(f"{ASSETS_BASE}/NSE.json.gz")
-    nfo_df = fetch_gzip_json(f"{ASSETS_BASE}/NFO.json.gz")
-    fno_symbols = nfo_df[nfo_df['instrument_type'] == 'FUT']['underlying_symbol'].unique().tolist()
-    
-    eq_df = df[(df['segment'] == 'NSE_EQ') & (df['trading_symbol'].isin(fno_symbols))]
-    return dict(zip(eq_df['trading_symbol'], eq_df['instrument_key']))
+    # Upstox Instrument Search API દ્વારા બધા F&O સ્ટોક્સ મેળવવા (કોઈ 403 એરર નહીં આવે)
+    fno_stocks = {}
+    page = 1
+    while True:
+        params = {
+            "exchange": "NSE",
+            "segment": "FO",
+            "instrument_type": "FUT",
+            "expiry": "current_month",
+            "page_number": page,
+            "records": 100
+        }
+        res = requests.get(SEARCH_API, headers=headers, params=params, timeout=15).json()
+        data = res.get("data", [])
+        if not data:
+            break
+        for item in data:
+            u_key = item.get("underlying_key", "")
+            u_sym = item.get("underlying_symbol", "")
+            # માત્ર Equity (NSE_EQ) સ્ટોક્સ જ લેવા (NIFTY/BANKNIFTY ઇન્ડેક્સ છોડીને)
+            if u_key.startswith("NSE_EQ|") and u_sym:
+                fno_stocks[u_sym] = u_key
+        if len(data) < 100:
+            break
+        page += 1
+    return fno_stocks
 
 def check_master_candle(candles):
     if len(candles) < 6:
@@ -95,11 +105,13 @@ def run_scanner():
     now_str = dt.datetime.now(ist).strftime("%d-%m-%Y %H:%M:%S")
     
     stocks = get_fno_stocks()
+    print(f"Total F&O Stocks Found: {len(stocks)}")
+    
     results = [["Stock Symbol", "Master Candle Time", "MC High", "MC Low", "Current Price (LTP)", "Status", "Last Updated"]]
     
     for symbol, inst_key in stocks.items():
         encoded_key = inst_key.replace("|", "%7C")
-        url = f"{API_BASE}/{encoded_key}/15minute"
+        url = f"{CANDLE_API}/{encoded_key}/15minute"
         
         try:
             res = requests.get(url, headers=headers, timeout=5).json()
@@ -124,7 +136,7 @@ def run_scanner():
     if len(results) > 1:
         new_sheet.update(values=results, range_name="A1")
     else:
-        new_sheet.update(values=[["No Master Candle Stocks Found"], [f"Last Checked: {now_str}"]], range_name="A1")
+        new_sheet.update(values=[[f"No Master Candle Stocks Found (Scanned {len(stocks)} F&O Stocks)"], [f"Last Checked: {now_str}"]], range_name="A1")
 
 if __name__ == "__main__":
     run_scanner()
