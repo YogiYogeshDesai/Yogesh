@@ -218,13 +218,27 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     if not oc:
         return None
 
+    # 1. પહેલા Spot Price શોધો
+    oc_spot = 0
+    for item in oc:
+        if item.get('underlying_spot_price', 0):
+            oc_spot = float(item.get('underlying_spot_price', 0))
+            break
+    final_spot = spot if spot > 0 else oc_spot
+
+    # 2. બધી સ્ટ્રાઈકને સોર્ટ કરીને માત્ર ATM ની 10 ઉપર અને 10 નીચે (કુલ 21 સ્ટ્રાઈક) જ ફિલ્ટર કરો
+    oc_sorted = sorted(oc, key=lambda x: float(x.get('strike_price', 0)))
+    if final_spot > 0 and oc_sorted:
+        atm_idx = min(range(len(oc_sorted)), key=lambda i: abs(float(oc_sorted[i].get('strike_price', 0)) - final_spot))
+        oc_filtered = oc_sorted[max(0, atm_idx - 10):min(len(oc_sorted), atm_idx + 11)]
+    else:
+        oc_filtered = oc_sorted
+
     today_str = ist_now.strftime("%Y-%m-%d")
     rows = []
-    oc_spot = 0
 
-    for item in oc:
-        if oc_spot == 0:
-            oc_spot = item.get('underlying_spot_price', 0)
+    # 3. હવે માત્ર આ 21 સ્ટ્રાઈકનો જ ડેટા પ્રોસેસ થશે અને prev_store માં સેવ થશે
+    for item in oc_filtered:
         strike = float(item.get('strike_price', 0))
         cm = item.get('call_options', {}).get('market_data', {}) or {}
         cg = item.get('call_options', {}).get('option_greeks', {}) or {}
@@ -298,6 +312,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             p_ltp, pm.get('oi', 0), pm.get('prev_oi', 0), pg.get('delta', 0), rec["p_prev_high"],
             rec["p_prev_low"], rec["p_prev_close"], rec["p_prev_vol"], p_vol
         ])
+
     df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('strike').reset_index(drop=True)
     final_spot = spot if spot > 0 else oc_spot
 
