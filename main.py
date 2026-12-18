@@ -59,8 +59,34 @@ PREV_HEADERS = [
 def load_prev_store():
     vals = prev_data_sheet.get_all_values()
     store = {}
-    # 1. જો શીટમાં તમારો કોપી કરેલો જૂનો ડેટા (Copy of CurrentExp) હોય તો તે વાંચશે:
-    if len(vals) >= 8 and len(vals[0]) > 0 and vals[0][0] != "date":
+    if not vals:
+        return store
+
+    first_cell = (vals[0][0] if len(vals[0]) > 0 else "").strip()
+
+    # 1. જો શીટમાં પહેલાથી ઓટો-બેકઅપ ફોર્મેટ (A1 માં 'date') બનેલું હોય:
+    if first_cell == "date":
+        for r in vals[1:]:
+            if len(r) >= 19 and r[1] and r[2]:
+                try:
+                    key = f"{r[1]}_{float(r[2])}"
+                    store[key] = {
+                        "date": r[0],
+                        "c_prev_vol": float(r[3] or 0), "c_prev_high": float(r[4] or 0),
+                        "c_prev_low": float(r[5] or 0), "c_prev_close": float(r[6] or 0),
+                        "p_prev_vol": float(r[7] or 0), "p_prev_high": float(r[8] or 0),
+                        "p_prev_low": float(r[9] or 0), "p_prev_close": float(r[10] or 0),
+                        "c_today_vol": float(r[11] or 0), "c_today_high": float(r[12] or 0),
+                        "c_today_low": float(r[13] or 0), "c_today_last": float(r[14] or 0),
+                        "p_today_vol": float(r[15] or 0), "p_today_high": float(r[16] or 0),
+                        "p_today_low": float(r[17] or 0), "p_today_last": float(r[18] or 0),
+                    }
+                except ValueError:
+                    continue
+        return store
+
+    # 2. જો શીટમાં તમારો કોપી કરેલો જૂનો ડેટા (Copy of CurrentExp) હોય:
+    if len(vals) >= 8:
         exp_val = (vals[1][2] if len(vals) > 1 and len(vals[1]) > 2 else "").strip()
         for r in vals[7:29]:
             if len(r) >= 21 and r[11]:
@@ -78,9 +104,10 @@ def load_prev_store():
                         "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
                         "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
                     }
-                except:
-                    pass
-        return store
+                except ValueError:
+                    continue
+    return store
+
 
     # 2. સામાન્ય ઓટો-બેકઅપ ફોર્મેટ વાંચવા માટે:
     if len(vals) > 1:
