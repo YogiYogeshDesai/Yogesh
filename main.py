@@ -37,9 +37,8 @@ def get_or_create_tab(tab_title, rows="120", cols="26"):
 monthly_sheet = get_or_create_tab(MONTHLY_TAB_NAME)
 next_monthly_sheet = get_or_create_tab(NEXT_MONTHLY_TAB, rows="150", cols="26")
 backup_sheet = get_or_create_tab(BACKUP_TAB_NAME, rows="5000", cols="15")
-prev_data_sheet = get_or_create_tab(PREV_DATA_TAB_NAME, rows="1000", cols="25")
+prev_data_sheet = get_or_create_tab(PREV_DATA_TAB_NAME, rows="200", cols="25")
 
-# નવો કોલમ ક્રમ (કુલ 19 કોલમ - C થી U સુધી)
 COLUMNS = [
     'call_vol Today', 'call_vol Prevday', 'call_prevclose', 'call_prevlow',
     'call_prevhigh', 'call_delta', 'call_prev_oi', 'call_oi', 'call_ltp',
@@ -59,72 +58,50 @@ PREV_HEADERS = [
 def load_prev_store():
     vals = prev_data_sheet.get_all_values()
     store = {}
-    if not vals:
+    if len(vals) <= 6:
         return store
 
-    first_cell = (vals[0][0] if len(vals[0]) > 0 else "").strip()
+    header_c7 = (vals[6][2] if len(vals[6]) > 2 else "").strip()
 
-    # 1. જો શીટમાં પહેલાથી ઓટો-બેકઅપ ફોર્મેટ (A1 માં 'date') બનેલું હોય:
-    if first_cell == "date":
-        for r in vals[1:]:
-            if len(r) >= 19 and r[1] and r[2]:
+    if header_c7 == "date":
+        for r in vals[7:]:
+            if len(r) >= 21 and r[3] and r[4]:
                 try:
-                    key = f"{r[1]}_{float(r[2])}"
+                    key = f"{r[3]}_{float(r[4])}"
                     store[key] = {
-                        "date": r[0],
-                        "c_prev_vol": float(r[3] or 0), "c_prev_high": float(r[4] or 0),
-                        "c_prev_low": float(r[5] or 0), "c_prev_close": float(r[6] or 0),
-                        "p_prev_vol": float(r[7] or 0), "p_prev_high": float(r[8] or 0),
-                        "p_prev_low": float(r[9] or 0), "p_prev_close": float(r[10] or 0),
-                        "c_today_vol": float(r[11] or 0), "c_today_high": float(r[12] or 0),
-                        "c_today_low": float(r[13] or 0), "c_today_last": float(r[14] or 0),
-                        "p_today_vol": float(r[15] or 0), "p_today_high": float(r[16] or 0),
-                        "p_today_low": float(r[17] or 0), "p_today_last": float(r[18] or 0),
+                        "date": r[2],
+                        "c_prev_vol": float(r[5] or 0), "c_prev_high": float(r[6] or 0),
+                        "c_prev_low": float(r[7] or 0), "c_prev_close": float(r[8] or 0),
+                        "p_prev_vol": float(r[9] or 0), "p_prev_high": float(r[10] or 0),
+                        "p_prev_low": float(r[11] or 0), "p_prev_close": float(r[12] or 0),
+                        "c_today_vol": float(r[13] or 0), "c_today_high": float(r[14] or 0),
+                        "c_today_low": float(r[15] or 0), "c_today_last": float(r[16] or 0),
+                        "p_today_vol": float(r[17] or 0), "p_today_high": float(r[18] or 0),
+                        "p_today_low": float(r[19] or 0), "p_today_last": float(r[20] or 0),
                     }
                 except ValueError:
                     continue
         return store
 
-    # 2. જો શીટમાં તમારો કોપી કરેલો જૂનો ડેટા (Copy of CurrentExp) હોય:
-    if len(vals) >= 8:
-        exp_val = (vals[1][2] if len(vals) > 1 and len(vals[1]) > 2 else "").strip()
-        for r in vals[7:29]:
-            if len(r) >= 21 and r[11]:
-                try:
-                    stk = float(r[11])
-                    c_vol = float(r[2] or 0)
-                    c_ltp = float(r[10] or 0)
-                    p_ltp = float(r[12] or 0)
-                    p_vol = float(r[20] or 0)
-                    key = f"{exp_val}_{stk}"
-                    store[key] = {
-                        "date": "2026-12-18",
-                        "c_prev_vol": 0, "c_prev_high": 0, "c_prev_low": 0, "c_prev_close": 0,
-                        "p_prev_vol": 0, "p_prev_high": 0, "p_prev_low": 0, "p_prev_close": 0,
-                        "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
-                        "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
-                    }
-                except ValueError:
-                    continue
-    return store
-
-
-    # 2. સામાન્ય ઓટો-બેકઅપ ફોર્મેટ વાંચવા માટે:
-    if len(vals) > 1:
-        for r in vals[1:]:
-            if len(r) >= 19:
-                key = f"{r[1]}_{float(r[2])}"
+    exp_val = (vals[1][2] if len(vals) > 1 and len(vals[1]) > 2 else "").strip()
+    for r in vals[7:29]:
+        if len(r) >= 21 and r[11]:
+            try:
+                stk = float(r[11])
+                c_vol = float(r[2] or 0)
+                c_ltp = float(r[10] or 0)
+                p_ltp = float(r[12] or 0)
+                p_vol = float(r[20] or 0)
+                key = f"{exp_val}_{stk}"
                 store[key] = {
-                    "date": r[0],
-                    "c_prev_vol": float(r[3] or 0), "c_prev_high": float(r[4] or 0),
-                    "c_prev_low": float(r[5] or 0), "c_prev_close": float(r[6] or 0),
-                    "p_prev_vol": float(r[7] or 0), "p_prev_high": float(r[8] or 0),
-                    "p_prev_low": float(r[9] or 0), "p_prev_close": float(r[10] or 0),
-                    "c_today_vol": float(r[11] or 0), "c_today_high": float(r[12] or 0),
-                    "c_today_low": float(r[13] or 0), "c_today_last": float(r[14] or 0),
-                    "p_today_vol": float(r[15] or 0), "p_today_high": float(r[16] or 0),
-                    "p_today_low": float(r[17] or 0), "p_today_last": float(r[18] or 0),
+                    "date": "2026-12-18",
+                    "c_prev_vol": 0, "c_prev_high": 0, "c_prev_low": 0, "c_prev_close": 0,
+                    "p_prev_vol": 0, "p_prev_high": 0, "p_prev_low": 0, "p_prev_close": 0,
+                    "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
+                    "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
                 }
+            except ValueError:
+                continue
     return store
 
 def save_prev_store(store):
@@ -140,7 +117,10 @@ def save_prev_store(store):
             d["p_today_vol"], d["p_today_high"], d["p_today_low"], d["p_today_last"]
         ])
     prev_data_sheet.clear()
-    prev_data_sheet.update("A1", rows, value_input_option="USER_ENTERED")
+    prev_data_sheet.update("C7", rows, value_input_option="USER_ENTERED")
+    prev_data_sheet.batch_format([
+        {"range": "C7:U7", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
+    ])
 def ensure_backup_top_layout():
     row4_val = backup_sheet.acell("A4").value or ""
     if row4_val != "Date":
@@ -218,7 +198,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     if not oc:
         return None
 
-    # 1. પહેલા Spot Price શોધો
     oc_spot = 0
     for item in oc:
         if item.get('underlying_spot_price', 0):
@@ -226,7 +205,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             break
     final_spot = spot if spot > 0 else oc_spot
 
-    # 2. બધી સ્ટ્રાઈકને સોર્ટ કરીને માત્ર ATM ની 10 ઉપર અને 10 નીચે (કુલ 21 સ્ટ્રાઈક) જ ફિલ્ટર કરો
     oc_sorted = sorted(oc, key=lambda x: float(x.get('strike_price', 0)))
     if final_spot > 0 and oc_sorted:
         atm_idx = min(range(len(oc_sorted)), key=lambda i: abs(float(oc_sorted[i].get('strike_price', 0)) - final_spot))
@@ -237,7 +215,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     today_str = ist_now.strftime("%Y-%m-%d")
     rows = []
 
-    # 3. હવે માત્ર આ 21 સ્ટ્રાઈકનો જ ડેટા પ્રોસેસ થશે અને prev_store માં સેવ થશે
     for item in oc_filtered:
         strike = float(item.get('strike_price', 0))
         cm = item.get('call_options', {}).get('market_data', {}) or {}
@@ -312,13 +289,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             p_ltp, pm.get('oi', 0), pm.get('prev_oi', 0), pg.get('delta', 0), rec["p_prev_high"],
             rec["p_prev_low"], rec["p_prev_close"], rec["p_prev_vol"], p_vol
         ])
-
     df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('strike').reset_index(drop=True)
-    final_spot = spot if spot > 0 else oc_spot
-
-    if final_spot > 0 and not df.empty:
-        atm_idx = (df['strike'] - final_spot).abs().idxmin()
-        df = df.iloc[max(0, atm_idx - 10):min(len(df), atm_idx + 11)].reset_index(drop=True)
 
     r1 = 1 + offset
     r2 = 2 + offset
@@ -426,11 +397,12 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         "today_trend_text": today_trend_text, "banner_bg": banner_bg, "today_bg": today_bg
     }
 def run_once():
+    print("🚀 Script started...")
     ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
-    #mins = ist_now.hour * 60 + ist_now.minute
-    #if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
-        #print("⏸️ Market closed. Skipping update.")
-        #return
+    # mins = ist_now.hour * 60 + ist_now.minute
+    # if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
+    #     print("⏸️ Market closed. Skipping update.")
+    #     return
 
     token = (sheet.acell(TOKEN_CELL).value or "").strip()
     if not token:
@@ -441,7 +413,7 @@ def run_once():
 
     weekly_exp, monthly_list = get_all_expiries(headers, ist_now)
     if not weekly_exp:
-        print("❌ Expiry date મળી નથી.")
+        print("❌ Expiry date મળી નથી (Token ચેક કરો).")
         return
 
     spot, net_change = 0.0, 0.0
@@ -457,86 +429,7 @@ def run_once():
     except Exception as e:
         print(f"Quote error: {e}")
 
-    # ગઈકાલનો સેવ થયેલો ડેટા લોડ કરો
-    PREV_HEADERS = [
-    "date", "expiry", "strike",
-    "c_prev_vol", "c_prev_high", "c_prev_low", "c_prev_close",
-    "p_prev_vol", "p_prev_high", "p_prev_low", "p_prev_close",
-    "c_today_vol", "c_today_high", "c_today_low", "c_today_last",
-    "p_today_vol", "p_today_high", "p_today_low", "p_today_last"
-]
-
-def load_prev_store():
-    # C7 થી ડેટા વાંચશે (index 6 એટલે Row 7, અને index 2 એટલે Column C)
-    vals = prev_data_sheet.get_all_values()
-    store = {}
-    if len(vals) <= 6:
-        return store
-
-    header_c7 = (vals[6][2] if len(vals[6]) > 2 else "").strip()
-
-    # 1. જો C7 માં 'date' લખેલું હોય (નવું C7 ઓટો-બેકઅપ ફોર્મેટ):
-    if header_c7 == "date":
-        for r in vals[7:]:
-            if len(r) >= 21 and r[3] and r[4]:  # Column D (index 3)=expiry, Column E (index 4)=strike
-                try:
-                    key = f"{r[3]}_{float(r[4])}"
-                    store[key] = {
-                        "date": r[2],
-                        "c_prev_vol": float(r[5] or 0), "c_prev_high": float(r[6] or 0),
-                        "c_prev_low": float(r[7] or 0), "c_prev_close": float(r[8] or 0),
-                        "p_prev_vol": float(r[9] or 0), "p_prev_high": float(r[10] or 0),
-                        "p_prev_low": float(r[11] or 0), "p_prev_close": float(r[12] or 0),
-                        "c_today_vol": float(r[13] or 0), "c_today_high": float(r[14] or 0),
-                        "c_today_low": float(r[15] or 0), "c_today_last": float(r[16] or 0),
-                        "p_today_vol": float(r[17] or 0), "p_today_high": float(r[18] or 0),
-                        "p_today_low": float(r[19] or 0), "p_today_last": float(r[20] or 0),
-                    }
-                except ValueError:
-                    continue
-        return store
-
-    # 2. જો જૂની કોપી કરેલી શીટ (Copy of CurrentExp) હોય તો:
-    exp_val = (vals[1][2] if len(vals) > 1 and len(vals[1]) > 2 else "").strip()
-    for r in vals[7:29]:
-        if len(r) >= 21 and r[11]:
-            try:
-                stk = float(r[11])
-                c_vol = float(r[2] or 0)
-                c_ltp = float(r[10] or 0)
-                p_ltp = float(r[12] or 0)
-                p_vol = float(r[20] or 0)
-                key = f"{exp_val}_{stk}"
-                store[key] = {
-                    "date": "2026-12-18",
-                    "c_prev_vol": 0, "c_prev_high": 0, "c_prev_low": 0, "c_prev_close": 0,
-                    "p_prev_vol": 0, "p_prev_high": 0, "p_prev_low": 0, "p_prev_close": 0,
-                    "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
-                    "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
-                }
-            except ValueError:
-                continue
-    return store
-
-def save_prev_store(store):
-    rows = [PREV_HEADERS]
-    for key in sorted(store.keys()):
-        exp, stk = key.split("_")
-        d = store[key]
-        rows.append([
-            d["date"], exp, float(stk),
-            d["c_prev_vol"], d["c_prev_high"], d["c_prev_low"], d["c_prev_close"],
-            d["p_prev_vol"], d["p_prev_high"], d["p_prev_low"], d["p_prev_close"],
-            d["c_today_vol"], d["c_today_high"], d["c_today_low"], d["c_today_last"],
-            d["p_today_vol"], d["p_today_high"], d["p_today_low"], d["p_today_last"]
-        ])
-    prev_data_sheet.clear()
-    # C7 થી ડેટા લખશે (C7 થી U7 સુધી હેડર અને C8 થી નીચે ડેટા)
-    prev_data_sheet.update("C7", rows, value_input_option="USER_ENTERED")
-    prev_data_sheet.batch_format([
-        {"range": "C7:U7", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
-    ])
-
+    prev_store = load_prev_store()
 
     # 1. Weekly Sheet Update
     w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=0)
@@ -555,7 +448,7 @@ def save_prev_store(store):
         m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
         fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=30, title_label=m2_name)
 
-    # આજનો અપડેટેડ High/Low/Vol ડેટા prevDay_Bacup ટેબમાં ઓટોમેટિક સેવ કરો
+    # આજનો અપડેટેડ High/Low/Vol ડેટા prevDay_Bacup ટેબમાં C7 થી ઓટોમેટિક સેવ કરો
     save_prev_store(prev_store)
 
     # 4. Backup History Update
@@ -613,4 +506,3 @@ def save_prev_store(store):
 
 if __name__ == "__main__":
     run_once()
-
