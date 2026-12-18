@@ -458,7 +458,85 @@ def run_once():
         print(f"Quote error: {e}")
 
     # ગઈકાલનો સેવ થયેલો ડેટા લોડ કરો
-    prev_store = load_prev_store()
+    PREV_HEADERS = [
+    "date", "expiry", "strike",
+    "c_prev_vol", "c_prev_high", "c_prev_low", "c_prev_close",
+    "p_prev_vol", "p_prev_high", "p_prev_low", "p_prev_close",
+    "c_today_vol", "c_today_high", "c_today_low", "c_today_last",
+    "p_today_vol", "p_today_high", "p_today_low", "p_today_last"
+]
+
+def load_prev_store():
+    # C7 થી ડેટા વાંચશે (index 6 એટલે Row 7, અને index 2 એટલે Column C)
+    vals = prev_data_sheet.get_all_values()
+    store = {}
+    if len(vals) <= 6:
+        return store
+
+    header_c7 = (vals[6][2] if len(vals[6]) > 2 else "").strip()
+
+    # 1. જો C7 માં 'date' લખેલું હોય (નવું C7 ઓટો-બેકઅપ ફોર્મેટ):
+    if header_c7 == "date":
+        for r in vals[7:]:
+            if len(r) >= 21 and r[3] and r[4]:  # Column D (index 3)=expiry, Column E (index 4)=strike
+                try:
+                    key = f"{r[3]}_{float(r[4])}"
+                    store[key] = {
+                        "date": r[2],
+                        "c_prev_vol": float(r[5] or 0), "c_prev_high": float(r[6] or 0),
+                        "c_prev_low": float(r[7] or 0), "c_prev_close": float(r[8] or 0),
+                        "p_prev_vol": float(r[9] or 0), "p_prev_high": float(r[10] or 0),
+                        "p_prev_low": float(r[11] or 0), "p_prev_close": float(r[12] or 0),
+                        "c_today_vol": float(r[13] or 0), "c_today_high": float(r[14] or 0),
+                        "c_today_low": float(r[15] or 0), "c_today_last": float(r[16] or 0),
+                        "p_today_vol": float(r[17] or 0), "p_today_high": float(r[18] or 0),
+                        "p_today_low": float(r[19] or 0), "p_today_last": float(r[20] or 0),
+                    }
+                except ValueError:
+                    continue
+        return store
+
+    # 2. જો જૂની કોપી કરેલી શીટ (Copy of CurrentExp) હોય તો:
+    exp_val = (vals[1][2] if len(vals) > 1 and len(vals[1]) > 2 else "").strip()
+    for r in vals[7:29]:
+        if len(r) >= 21 and r[11]:
+            try:
+                stk = float(r[11])
+                c_vol = float(r[2] or 0)
+                c_ltp = float(r[10] or 0)
+                p_ltp = float(r[12] or 0)
+                p_vol = float(r[20] or 0)
+                key = f"{exp_val}_{stk}"
+                store[key] = {
+                    "date": "2026-12-18",
+                    "c_prev_vol": 0, "c_prev_high": 0, "c_prev_low": 0, "c_prev_close": 0,
+                    "p_prev_vol": 0, "p_prev_high": 0, "p_prev_low": 0, "p_prev_close": 0,
+                    "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
+                    "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
+                }
+            except ValueError:
+                continue
+    return store
+
+def save_prev_store(store):
+    rows = [PREV_HEADERS]
+    for key in sorted(store.keys()):
+        exp, stk = key.split("_")
+        d = store[key]
+        rows.append([
+            d["date"], exp, float(stk),
+            d["c_prev_vol"], d["c_prev_high"], d["c_prev_low"], d["c_prev_close"],
+            d["p_prev_vol"], d["p_prev_high"], d["p_prev_low"], d["p_prev_close"],
+            d["c_today_vol"], d["c_today_high"], d["c_today_low"], d["c_today_last"],
+            d["p_today_vol"], d["p_today_high"], d["p_today_low"], d["p_today_last"]
+        ])
+    prev_data_sheet.clear()
+    # C7 થી ડેટા લખશે (C7 થી U7 સુધી હેડર અને C8 થી નીચે ડેટા)
+    prev_data_sheet.update("C7", rows, value_input_option="USER_ENTERED")
+    prev_data_sheet.batch_format([
+        {"range": "C7:U7", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
+    ])
+
 
     # 1. Weekly Sheet Update
     w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=0)
