@@ -12,6 +12,7 @@ TAB_NAME = "CurrentExp.Dec15"              # 1. વીકલી એક્સપ�
 MONTHLY_TAB_NAME = "Monthly_Expiry"        # 2. ચાલુ મન્થલી એક્સપાયરી ટેબ
 NEXT_MONTHLY_TAB = "Next_2_Monthly"        # 3. Next & 2nd Next Monthly
 BACKUP_TAB_NAME = "Backup_History"
+PREV_DATA_TAB_NAME = "prevDay_Bacup"       # 4. તમારું ઓટો-બેકઅપ ટેબ
 TOKEN_CELL = "B1"
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
 START_RANGE = "C7"
@@ -36,7 +37,83 @@ def get_or_create_tab(tab_title, rows="120", cols="26"):
 monthly_sheet = get_or_create_tab(MONTHLY_TAB_NAME)
 next_monthly_sheet = get_or_create_tab(NEXT_MONTHLY_TAB, rows="150", cols="26")
 backup_sheet = get_or_create_tab(BACKUP_TAB_NAME, rows="5000", cols="15")
+prev_data_sheet = get_or_create_tab(PREV_DATA_TAB_NAME, rows="1000", cols="25")
 
+# નવો કોલમ ક્રમ (કુલ 19 કોલમ - C થી U સુધી)
+COLUMNS = [
+    'call_vol Today', 'call_vol Prevday', 'call_prevclose', 'call_prevlow',
+    'call_prevhigh', 'call_delta', 'call_prev_oi', 'call_oi', 'call_ltp',
+    'strike',
+    'put_ltp', 'put_oi', 'put_prev_oi', 'put_delta', 'put_prevhigh',
+    'put_prevlow', 'put_prevclose', 'put_vol Prevday', 'put_vol Today'
+]
+
+PREV_HEADERS = [
+    "date", "expiry", "strike",
+    "c_prev_vol", "c_prev_high", "c_prev_low", "c_prev_close",
+    "p_prev_vol", "p_prev_high", "p_prev_low", "p_prev_close",
+    "c_today_vol", "c_today_high", "c_today_low", "c_today_last",
+    "p_today_vol", "p_today_high", "p_today_low", "p_today_last"
+]
+
+def load_prev_store():
+    vals = prev_data_sheet.get_all_values()
+    store = {}
+    # 1. જો શીટમાં તમારો કોપી કરેલો જૂનો ડેટા (Copy of CurrentExp) હોય તો તે વાંચશે:
+    if len(vals) >= 8 and len(vals[0]) > 0 and vals[0][0] != "date":
+        exp_val = (vals[1][2] if len(vals) > 1 and len(vals[1]) > 2 else "").strip()
+        for r in vals[7:29]:
+            if len(r) >= 21 and r[11]:
+                try:
+                    stk = float(r[11])
+                    c_vol = float(r[2] or 0)
+                    c_ltp = float(r[10] or 0)
+                    p_ltp = float(r[12] or 0)
+                    p_vol = float(r[20] or 0)
+                    key = f"{exp_val}_{stk}"
+                    store[key] = {
+                        "date": "2026-12-18",
+                        "c_prev_vol": 0, "c_prev_high": 0, "c_prev_low": 0, "c_prev_close": 0,
+                        "p_prev_vol": 0, "p_prev_high": 0, "p_prev_low": 0, "p_prev_close": 0,
+                        "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
+                        "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
+                    }
+                except:
+                    pass
+        return store
+
+    # 2. સામાન્ય ઓટો-બેકઅપ ફોર્મેટ વાંચવા માટે:
+    if len(vals) > 1:
+        for r in vals[1:]:
+            if len(r) >= 19:
+                key = f"{r[1]}_{float(r[2])}"
+                store[key] = {
+                    "date": r[0],
+                    "c_prev_vol": float(r[3] or 0), "c_prev_high": float(r[4] or 0),
+                    "c_prev_low": float(r[5] or 0), "c_prev_close": float(r[6] or 0),
+                    "p_prev_vol": float(r[7] or 0), "p_prev_high": float(r[8] or 0),
+                    "p_prev_low": float(r[9] or 0), "p_prev_close": float(r[10] or 0),
+                    "c_today_vol": float(r[11] or 0), "c_today_high": float(r[12] or 0),
+                    "c_today_low": float(r[13] or 0), "c_today_last": float(r[14] or 0),
+                    "p_today_vol": float(r[15] or 0), "p_today_high": float(r[16] or 0),
+                    "p_today_low": float(r[17] or 0), "p_today_last": float(r[18] or 0),
+                }
+    return store
+
+def save_prev_store(store):
+    rows = [PREV_HEADERS]
+    for key in sorted(store.keys()):
+        exp, stk = key.split("_")
+        d = store[key]
+        rows.append([
+            d["date"], exp, float(stk),
+            d["c_prev_vol"], d["c_prev_high"], d["c_prev_low"], d["c_prev_close"],
+            d["p_prev_vol"], d["p_prev_high"], d["p_prev_low"], d["p_prev_close"],
+            d["c_today_vol"], d["c_today_high"], d["c_today_low"], d["c_today_last"],
+            d["p_today_vol"], d["p_today_high"], d["p_today_low"], d["p_today_last"]
+        ])
+    prev_data_sheet.clear()
+    prev_data_sheet.update("A1", rows, value_input_option="USER_ENTERED")
 def ensure_backup_top_layout():
     row4_val = backup_sheet.acell("A4").value or ""
     if row4_val != "Date":
@@ -68,12 +145,6 @@ def ensure_backup_top_layout():
         {"range": "F1:G3", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": "A4:N4", "format": {"backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
     ])
-COLUMNS = [
-    'call_vol','call_iv','call_vega','call_gamma','call_theta','call_delta',
-    'call_prev_oi','call_oi','call_ltp','strike',
-    'put_ltp','put_oi','put_prev_oi','put_delta','put_theta',
-    'put_gamma','put_vega','put_iv','put_vol'
-]
 
 BASE_UPSTOX = "https:" + "//api." + "upstox." + "com/v2"
 URL_CONTRACT = BASE_UPSTOX + "/option/contract"
@@ -110,7 +181,7 @@ def get_all_expiries(headers, ist_now):
         print(f"Expiry fetch error: {e}")
     return None, []
 
-def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, offset=0, title_label=""):
+def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label=""):
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code} for {expiry_date}")
@@ -120,23 +191,86 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     if not oc:
         return None
 
+    today_str = ist_now.strftime("%Y-%m-%d")
     rows = []
     oc_spot = 0
+
     for item in oc:
         if oc_spot == 0:
             oc_spot = item.get('underlying_spot_price', 0)
+        strike = float(item.get('strike_price', 0))
         cm = item.get('call_options', {}).get('market_data', {}) or {}
         cg = item.get('call_options', {}).get('option_greeks', {}) or {}
         pm = item.get('put_options', {}).get('market_data', {}) or {}
         pg = item.get('put_options', {}).get('option_greeks', {}) or {}
 
-        rows.append([
-            cm.get('volume', 0), cg.get('iv', 0), cg.get('vega', 0), cg.get('gamma', 0), cg.get('theta', 0), cg.get('delta', 0),
-            cm.get('prev_oi', 0), cm.get('oi', 0), cm.get('ltp', 0), item.get('strike_price', 0),
-            pm.get('ltp', 0), pm.get('oi', 0), pm.get('prev_oi', 0), pg.get('delta', 0), pg.get('theta', 0),
-            pg.get('gamma', 0), pg.get('vega', 0), pg.get('iv', 0), pm.get('volume', 0)
-        ])
+        c_vol = float(cm.get('volume', 0) or 0)
+        c_ltp = float(cm.get('ltp', 0) or 0)
+        c_api_close = float(cm.get('close_price', 0) or 0)
 
+        p_vol = float(pm.get('volume', 0) or 0)
+        p_ltp = float(pm.get('ltp', 0) or 0)
+        p_api_close = float(pm.get('close_price', 0) or 0)
+
+        key = f"{expiry_date}_{strike}"
+        rec = prev_store.get(key)
+
+        if not rec:
+            rec = {
+                "date": today_str,
+                "c_prev_vol": 0, "c_prev_high": 0, "c_prev_low": 0, "c_prev_close": c_api_close,
+                "p_prev_vol": 0, "p_prev_high": 0, "p_prev_low": 0, "p_prev_close": p_api_close,
+                "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
+                "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
+            }
+        else:
+            if rec["date"] != today_str:
+                rec["c_prev_vol"] = rec["c_today_vol"]
+                rec["c_prev_high"] = rec["c_today_high"]
+                rec["c_prev_low"] = rec["c_today_low"]
+                rec["c_prev_close"] = c_api_close if c_api_close > 0 else rec["c_today_last"]
+
+                rec["p_prev_vol"] = rec["p_today_vol"]
+                rec["p_prev_high"] = rec["p_today_high"]
+                rec["p_prev_low"] = rec["p_today_low"]
+                rec["p_prev_close"] = p_api_close if p_api_close > 0 else rec["p_today_last"]
+
+                rec["date"] = today_str
+                rec["c_today_vol"] = c_vol
+                rec["c_today_high"] = c_ltp
+                rec["c_today_low"] = c_ltp
+                rec["c_today_last"] = c_ltp
+
+                rec["p_today_vol"] = p_vol
+                rec["p_today_high"] = p_ltp
+                rec["p_today_low"] = p_ltp
+                rec["p_today_last"] = p_ltp
+            else:
+                rec["c_today_vol"] = max(rec["c_today_vol"], c_vol)
+                if c_ltp > 0:
+                    rec["c_today_high"] = max(rec["c_today_high"], c_ltp)
+                    rec["c_today_low"] = c_ltp if rec["c_today_low"] == 0 else min(rec["c_today_low"], c_ltp)
+                rec["c_today_last"] = c_ltp
+                if c_api_close > 0 and rec["c_prev_close"] == 0:
+                    rec["c_prev_close"] = c_api_close
+
+                rec["p_today_vol"] = max(rec["p_today_vol"], p_vol)
+                if p_ltp > 0:
+                    rec["p_today_high"] = max(rec["p_today_high"], p_ltp)
+                    rec["p_today_low"] = p_ltp if rec["p_today_low"] == 0 else min(rec["p_today_low"], p_ltp)
+                rec["p_today_last"] = p_ltp
+                if p_api_close > 0 and rec["p_prev_close"] == 0:
+                    rec["p_prev_close"] = p_api_close
+
+        prev_store[key] = rec
+
+        rows.append([
+            c_vol, rec["c_prev_vol"], rec["c_prev_close"], rec["c_prev_low"],
+            rec["c_prev_high"], cg.get('delta', 0), cm.get('prev_oi', 0), cm.get('oi', 0), c_ltp,
+            strike,
+            p_ltp, pm.get('oi', 0), pm.get('prev_oi', 0), pg.get('delta', 0), rec["p_prev_high"],
+            rec["p_prev_low"], rec["p_prev_close"], rec["p_prev_vol"], p_vol
+        ])
     df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('strike').reset_index(drop=True)
     final_spot = spot if spot > 0 else oc_spot
 
@@ -281,22 +415,28 @@ def run_once():
     except Exception as e:
         print(f"Quote error: {e}")
 
+    # ગઈકાલનો સેવ થયેલો ડેટા લોડ કરો
+    prev_store = load_prev_store()
+
     # 1. Weekly Sheet Update
-    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, offset=0)
+    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=0)
     if not w_res:
         return
 
     # 2. Current Monthly Sheet Update
     if len(monthly_list) >= 1:
-        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, offset=0, title_label="CURRENT MONTHLY")
+        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY")
 
     # 3. Next Month & 2nd Next Month
     if len(monthly_list) >= 2:
         m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, offset=0, title_label=m1_name)
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, prev_store, offset=0, title_label=m1_name)
     if len(monthly_list) >= 3:
         m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, offset=30, title_label=m2_name)
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=30, title_label=m2_name)
+
+    # આજનો અપડેટેડ High/Low/Vol ડેટા prevDay_Bacup ટેબમાં ઓટોમેટિક સેવ કરો
+    save_prev_store(prev_store)
 
     # 4. Backup History Update
     date_str = ist_now.strftime("%Y-%m-%d")
