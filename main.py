@@ -180,13 +180,13 @@ def get_all_expiries(headers, ist_now):
         print(f"Expiry fetch error: {e}")
     return None, []
 def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_top=False):
-    resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
+    try:
+        resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=30)
+    except Exception as e:
+        print(f"⚠️ Timeout/Network error for {expiry_date}: {e}")
+        return None
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code} for {expiry_date}")
-        return None
-
-    oc = resp.json().get("data", []) or []
-    if not oc:
         return None
 
     oc_spot = 0
