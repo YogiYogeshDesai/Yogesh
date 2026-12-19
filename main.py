@@ -39,11 +39,12 @@ next_monthly_sheet = get_or_create_tab(NEXT_MONTHLY_TAB, rows="150", cols="26")
 backup_sheet = get_or_create_tab(BACKUP_TAB_NAME, rows="5000", cols="15")
 prev_data_sheet = get_or_create_tab(PREV_DATA_TAB_NAME, rows="200", cols="25")
 
+# નવો કોલમ ક્રમ (કુલ 21 કોલમ - C થી W સુધી, Today OI Change સાથે)
 COLUMNS = [
     'call_vol Today', 'call_vol Prevday', 'call_prevclose', 'call_prevlow',
-    'call_prevhigh', 'call_delta', 'call_prev_oi', 'call_oi', 'call_ltp',
+    'call_prevhigh', 'call_delta', 'call_oi_chg', 'call_prev_oi', 'call_oi', 'call_ltp',
     'strike',
-    'put_ltp', 'put_oi', 'put_prev_oi', 'put_delta', 'put_prevhigh',
+    'put_ltp', 'put_oi', 'put_prev_oi', 'put_oi_chg', 'put_delta', 'put_prevhigh',
     'put_prevlow', 'put_prevclose', 'put_vol Prevday', 'put_vol Today'
 ]
 
@@ -82,26 +83,6 @@ def load_prev_store():
                 except ValueError:
                     continue
         return store
-
-    exp_val = (vals[1][2] if len(vals) > 1 and len(vals[1]) > 2 else "").strip()
-    for r in vals[7:29]:
-        if len(r) >= 21 and r[11]:
-            try:
-                stk = float(r[11])
-                c_vol = float(r[2] or 0)
-                c_ltp = float(r[10] or 0)
-                p_ltp = float(r[12] or 0)
-                p_vol = float(r[20] or 0)
-                key = f"{exp_val}_{stk}"
-                store[key] = {
-                    "date": "2026-12-18",
-                    "c_prev_vol": 0, "c_prev_high": 0, "c_prev_low": 0, "c_prev_close": 0,
-                    "p_prev_vol": 0, "p_prev_high": 0, "p_prev_low": 0, "p_prev_close": 0,
-                    "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
-                    "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
-                }
-            except ValueError:
-                continue
     return store
 
 def save_prev_store(store):
@@ -121,6 +102,21 @@ def save_prev_store(store):
     prev_data_sheet.batch_format([
         {"range": "C7:U7", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
     ])
+def calculate_max_pain(df):
+    if df.empty:
+        return 0
+    strikes = df['strike'].tolist()
+    min_pain = float('inf')
+    mp_strike = strikes[0]
+    for test_s in strikes:
+        call_pain = sum(max(0.0, test_s - s) * oi for s, oi in zip(df['strike'], df['call_oi']))
+        put_pain = sum(max(0.0, s - test_s) * oi for s, oi in zip(df['strike'], df['put_oi']))
+        total_pain = call_pain + put_pain
+        if total_pain < min_pain:
+            min_pain = total_pain
+            mp_strike = test_s
+    return int(mp_strike) if float(mp_strike).is_integer() else mp_strike
+
 def ensure_backup_top_layout():
     row4_val = backup_sheet.acell("A4").value or ""
     if row4_val != "Date":
@@ -188,7 +184,7 @@ def get_all_expiries(headers, ist_now):
         print(f"Expiry fetch error: {e}")
     return None, []
 
-def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label=""):
+def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_top=False):
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code} for {expiry_date}")
@@ -223,10 +219,16 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         pg = item.get('put_options', {}).get('option_greeks', {}) or {}
 
         c_vol = float(cm.get('volume', 0) or 0)
+        c_oi = int(cm.get('oi', 0) or 0)
+        c_prev_oi = int(cm.get('prev_oi', 0) or 0)
+        c_oi_chg = c_oi - c_prev_oi
         c_ltp = float(cm.get('ltp', 0) or 0)
         c_api_close = float(cm.get('close_price', 0) or 0)
 
         p_vol = float(pm.get('volume', 0) or 0)
+        p_oi = int(pm.get('oi', 0) or 0)
+        p_prev_oi = int(pm.get('prev_oi', 0) or 0)
+        p_oi_chg = p_oi - p_prev_oi
         p_ltp = float(pm.get('ltp', 0) or 0)
         p_api_close = float(pm.get('close_price', 0) or 0)
 
@@ -284,12 +286,13 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
         rows.append([
             c_vol, rec["c_prev_vol"], rec["c_prev_close"], rec["c_prev_low"],
-            rec["c_prev_high"], cg.get('delta', 0), cm.get('prev_oi', 0), cm.get('oi', 0), c_ltp,
+            rec["c_prev_high"], cg.get('delta', 0), c_oi_chg, c_prev_oi, c_oi, c_ltp,
             strike,
-            p_ltp, pm.get('oi', 0), pm.get('prev_oi', 0), pg.get('delta', 0), rec["p_prev_high"],
+            p_ltp, p_oi, p_prev_oi, p_oi_chg, pg.get('delta', 0), rec["p_prev_high"],
             rec["p_prev_low"], rec["p_prev_close"], rec["p_prev_vol"], p_vol
         ])
     df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('strike').reset_index(drop=True)
+    max_pain_val = calculate_max_pain(df)
 
     r1 = 1 + offset
     r2 = 2 + offset
@@ -303,7 +306,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     r23 = 23 + offset
     r28 = 28 + offset
 
-    target_sheet.batch_clear([f"A{r7}:U{r28 + 2}"])
+    target_sheet.batch_clear([f"A{r7}:W{r28 + 2}"])
 
     now_str = ist_now.strftime("%I:%M:%S %p")
     change_str = f"{net_change:+.2f}"
@@ -314,8 +317,8 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     total_call_oi = int(df['call_oi'].sum())
     total_put_oi = int(df['put_oi'].sum())
 
-    today_call_chg = int((near_df['call_oi'] - near_df['call_prev_oi']).sum())
-    today_put_chg = int((near_df['put_oi'] - near_df['put_prev_oi']).sum())
+    today_call_chg = int(near_df['call_oi_chg'].sum())
+    today_put_chg = int(near_df['put_oi_chg'].sum())
 
     is_bullish = near_put_oi > near_call_oi
     sentiment_text = "PUT WRITING (BULLISH)" if is_bullish else "CALL WRITING (BEARISH)"
@@ -324,8 +327,9 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
 
+    # નવી 21 કોલમ મુજબ: K=call_oi, M=strike, O=put_oi, W=put_vol Today
     try:
-        target_sheet.merge_cells(f"K{r4}:M{r4}")
+        target_sheet.merge_cells(f"L{r4}:N{r4}")
     except:
         pass
 
@@ -333,24 +337,26 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"F{r1}", "values": [["Last Update:"]]},
         {"range": f"G{r1}", "values": [[now_str]]},
         {"range": f"C{r2}", "values": [[expiry_date]]},
+        {"range": f"E{r2}", "values": [["Max Pain:"]]},
+        {"range": f"F{r2}", "values": [[max_pain_val]]},
         {"range": f"C{r3}", "values": [[f"{float(final_spot):.2f}"]]},
         {"range": f"C{r4}", "values": [[change_str]]},
-        {"range": f"H{r4}", "values": [["Call Writing:"]]},
-        {"range": f"J{r4}", "values": [[f"=SUM(J{r13}:J{r23})"]]},
-        {"range": f"K{r4}", "values": [[f'=IF(N{r4}>J{r4}, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
-        {"range": f"N{r4}", "values": [[f"=SUM(N{r13}:N{r23})"]]},
-        {"range": f"O{r4}", "values": [["Put Writing:"]]},
-        {"range": f"L{r5}", "values": [["PCR"]]},
-        {"range": f"N{r5}", "values": [[f"=IFERROR(ROUND(N{r4}/J{r4}, 2), 0)"]]},
-        {"range": f"P{r5}", "values": [["Today OI Chg:"]]},
-        {"range": f"Q{r5}", "values": [[f"{today_call_chg:+}"]]},
-        {"range": f"R{r5}", "values": [[f"{today_put_chg:+}"]]},
-        {"range": f"S{r5}", "values": [[today_trend_text]]},
+        {"range": f"I{r4}", "values": [["Call Writing:"]]},
+        {"range": f"K{r4}", "values": [[f"=SUM(K{r13}:K{r23})"]]},
+        {"range": f"L{r4}", "values": [[f'=IF(O{r4}>K{r4}, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
+        {"range": f"O{r4}", "values": [[f"=SUM(O{r13}:O{r23})"]]},
+        {"range": f"P{r4}", "values": [["Put Writing:"]]},
+        {"range": f"M{r5}", "values": [["PCR"]]},
+        {"range": f"O{r5}", "values": [[f"=IFERROR(ROUND(O{r4}/K{r4}, 2), 0)"]]},
+        {"range": f"Q{r5}", "values": [["Today OI Chg:"]]},
+        {"range": f"R{r5}", "values": [[f"{today_call_chg:+}"]]},
+        {"range": f"S{r5}", "values": [[f"{today_put_chg:+}"]]},
+        {"range": f"T{r5}", "values": [[today_trend_text]]},
         {"range": f"C{r6}", "values": [[f"=SUM(C{r8}:C{r28})"]]},
-        {"range": f"J{r6}", "values": [[f"=SUM(J{r8}:J{r28})"]]},
-        {"range": f"L{r6}", "values": [["TOTAL OI"]]},
-        {"range": f"N{r6}", "values": [[f"=SUM(N{r8}:N{r28})"]]},
-        {"range": f"U{r6}", "values": [[f"=SUM(U{r8}:U{r28})"]]},
+        {"range": f"K{r6}", "values": [[f"=SUM(K{r8}:K{r28})"]]},
+        {"range": f"M{r6}", "values": [["TOTAL OI"]]},
+        {"range": f"O{r6}", "values": [[f"=SUM(O{r8}:O{r28})"]]},
+        {"range": f"W{r6}", "values": [[f"=SUM(W{r8}:W{r28})"]]},
         {"range": f"C{r7}", "values": [COLUMNS] + df.values.tolist()}
     ]
     if title_label:
@@ -358,35 +364,89 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
 
+    # કલર પેલેટ
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
     green_bg = {"red": 0.72, "green": 0.88, "blue": 0.80}
+    dark_red_bg = {"red": 0.90, "green": 0.45, "blue": 0.45}      # Highest Call OI (Resistance)
+    dark_green_bg = {"red": 0.40, "green": 0.80, "blue": 0.55}    # Highest Put OI (Support)
+    bright_green_bg = {"red": 0.55, "green": 0.95, "blue": 0.65}  # Breakout Alert (High/Vol)
+    mp_bg = {"red": 1.0, "green": 0.88, "blue": 0.65}             # Max Pain Box
+
     banner_bg = green_bg if is_bullish else red_bg
     today_bg = green_bg if is_today_bullish else red_bg
 
     formats = [
-        {"range": f"A{r7}:U{r28 + 2}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}}},
+        {"range": f"A{r7}:W{r28 + 2}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}}},
+        {"range": f"E{r2}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "RIGHT"}},
+        {"range": f"F{r2}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"C{r3}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}}},
         {"range": f"C{r4}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"J{r4}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"N{r4}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"K{r4}:M{r4}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"K{r4}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"O{r4}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"L{r4}:N{r4}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"C{r6}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"U{r6}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"P{r5}", "format": {"textFormat": {"bold": True}}},
-        {"range": f"Q{r5}", "format": {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"R{r5}", "format": {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"S{r5}", "format": {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"C{r7}:U{r7}", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
+        {"range": f"W{r6}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"Q{r5}", "format": {"textFormat": {"bold": True}}},
+        {"range": f"R{r5}", "format": {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"S{r5}", "format": {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"T{r5}", "format": {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"C{r7}:W{r7}", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
     ]
     if title_label:
         formats.append({"range": f"C{r1}", "format": {"backgroundColor": {"red": 0.85, "green": 0.92, "blue": 1.0}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}})
 
+    # 1. ATM Strike પીળા રંગમાં
     if final_spot > 0 and not df.empty:
         df['strike'] = pd.to_numeric(df['strike'], errors='coerce')
         atm_row_num = r8 + int((df['strike'] - float(final_spot)).abs().idxmin())
-        formats.append({"range": f"C{atm_row_num}:U{atm_row_num}", "format": {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}}})
+        formats.append({"range": f"C{atm_row_num}:W{atm_row_num}", "format": {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}}})
+
+    # 2. Highest Call OI (Resistance) અને Highest Put OI (Support) હાઈલાઈટ
+    if not df.empty:
+        max_c_idx = int(df['call_oi'].idxmax())
+        max_p_idx = int(df['put_oi'].idxmax())
+        formats.append({"range": f"K{r8 + max_c_idx}", "format": {"backgroundColor": dark_red_bg, "textFormat": {"bold": True}}})
+        formats.append({"range": f"O{r8 + max_p_idx}", "format": {"backgroundColor": dark_green_bg, "textFormat": {"bold": True}}})
+
+        # 3. દરેક સ્ટ્રાઈક માટે Breakout (PrevHigh / PrevVol) અને Short Covering કલર એલર્ટ
+        for idx, row in df.iterrows():
+            curr_r = r8 + idx
+            # Call OI Change (I કોલમ): માઇનસ (Short Covering) = લીલો, પ્લસ (Writing) = લાલ
+            if row['call_oi_chg'] < 0:
+                formats.append({"range": f"I{curr_r}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}}})
+            elif row['call_oi_chg'] > 0:
+                formats.append({"range": f"I{curr_r}", "format": {"backgroundColor": red_bg}})
+
+            # Put OI Change (Q કોલમ): પ્લસ (Put Writing) = લીલો, માઇનસ = લાલ
+            if row['put_oi_chg'] > 0:
+                formats.append({"range": f"Q{curr_r}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}}})
+            elif row['put_oi_chg'] < 0:
+                formats.append({"range": f"Q{curr_r}", "format": {"backgroundColor": red_bg}})
+
+            # Call PrevHigh Breakout (L કોલમ = call_ltp)
+            if row['call_prevhigh'] > 0 and row['call_ltp'] > row['call_prevhigh']:
+                formats.append({"range": f"L{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
+
+            # Call PrevVol Breakout (C કોલમ = call_vol Today)
+            if row['call_vol Prevday'] > 0 and row['call_vol Today'] > row['call_vol Prevday']:
+                formats.append({"range": f"C{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
+
+            # Put PrevHigh Breakout (N કોલમ = put_ltp)
+            if row['put_prevhigh'] > 0 and row['put_ltp'] > row['put_prevhigh']:
+                formats.append({"range": f"N{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
+
+            # Put PrevVol Breakout (W કોલમ = put_vol Today)
+            if row['put_vol Prevday'] > 0 and row['put_vol Today'] > row['put_vol Prevday']:
+                formats.append({"range": f"W{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
 
     target_sheet.batch_format(formats)
+
+    # 4. ઉપરની Row 1 થી 7 ને Freeze કરવી
+    if freeze_top:
+        try:
+            target_sheet.freeze(rows=7)
+        except Exception as e:
+            print(f"Freeze note: {e}")
 
     return {
         "final_spot": final_spot, "change_str": change_str,
@@ -399,10 +459,10 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 def run_once():
     print("🚀 Script started...")
     ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
-     mins = ist_now.hour * 60 + ist_now.minute
-     if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
-         print("⏸️ Market closed. Skipping update.")
-         return
+    # mins = ist_now.hour * 60 + ist_now.minute
+    # if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
+    #     print("⏸️ Market closed. Skipping update.")
+    #     return
 
     token = (sheet.acell(TOKEN_CELL).value or "").strip()
     if not token:
@@ -413,7 +473,7 @@ def run_once():
 
     weekly_exp, monthly_list = get_all_expiries(headers, ist_now)
     if not weekly_exp:
-        print("❌ Expiry date મળી નથી (Token ચેક કરો).")
+        print("❌ Expiry date મળી નથી (નવો Access Token B1 માં નાખો).")
         return
 
     spot, net_change = 0.0, 0.0
@@ -431,24 +491,24 @@ def run_once():
 
     prev_store = load_prev_store()
 
-    # 1. Weekly Sheet Update
-    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=0)
+    # 1. Weekly Sheet Update (Row 1-7 Freeze સાથે)
+    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=0, freeze_top=True)
     if not w_res:
         return
 
-    # 2. Current Monthly Sheet Update
+    # 2. Current Monthly Sheet Update (Row 1-7 Freeze સાથે)
     if len(monthly_list) >= 1:
-        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY")
+        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY", freeze_top=True)
 
     # 3. Next Month & 2nd Next Month
     if len(monthly_list) >= 2:
         m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, prev_store, offset=0, title_label=m1_name)
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, prev_store, offset=0, title_label=m1_name, freeze_top=False)
     if len(monthly_list) >= 3:
         m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=30, title_label=m2_name)
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=30, title_label=m2_name, freeze_top=False)
 
-    # આજનો અપડેટેડ High/Low/Vol ડેટા prevDay_Bacup ટેબમાં C7 થી ઓટોમેટિક સેવ કરો
+    # આજનો ડેટા prevDay_Bacup માં C7 થી સેવ કરો
     save_prev_store(prev_store)
 
     # 4. Backup History Update
