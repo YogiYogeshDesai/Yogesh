@@ -445,9 +445,9 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             if row['put_vol Prevday'] > 0 and row['put_vol Today'] > row['put_vol Prevday']:
                 formats.append({"range": f"W{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
 
-    target_sheet.batch_format(formats)
+        target_sheet.batch_format(formats)
 
-        if freeze_top:
+    if freeze_top:
         try:
             target_sheet.freeze(rows=7)
         except Exception as e:
@@ -461,3 +461,4 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         "today_call_chg": today_call_chg, "today_put_chg": today_put_chg,
         "today_trend_text": today_trend_text, "banner_bg": banner_bg, "today_bg": today_bg
     }
+
