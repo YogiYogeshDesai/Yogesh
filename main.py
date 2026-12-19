@@ -156,7 +156,7 @@ def get_all_expiries(headers, ist_now):
             URL_CONTRACT,
             params={"instrument_key": INSTRUMENT_KEY},
             headers=headers,
-            timeout=10
+            timeout=15
         )
         if resp.status_code == 200:
             contracts = resp.json().get("data", []) or []
@@ -179,7 +179,6 @@ def get_all_expiries(headers, ist_now):
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
-    
 def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_top=False):
     try:
         resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=30)
@@ -464,7 +463,7 @@ def run_once():
 
     spot, net_change = 0.0, 0.0
     try:
-        q_resp = requests.get(URL_QUOTE, params={"instrument_key": INSTRUMENT_KEY}, headers=headers, timeout=10)
+        q_resp = requests.get(URL_QUOTE, params={"instrument_key": INSTRUMENT_KEY}, headers=headers, timeout=15)
         if q_resp.status_code == 200:
             item = q_resp.json().get("data", {}).get("NSE_INDEX:Nifty 50", {})
             spot = float(item.get("last_price", 0) or 0)
