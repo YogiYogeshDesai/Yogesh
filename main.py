@@ -447,21 +447,13 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     target_sheet.batch_format(formats)
 
-    if freeze_top:
+        if freeze_top:
         try:
             target_sheet.freeze(rows=7)
         except Exception as e:
             print(f"Freeze note: {e}")
 
     return {
-        "final_spot": final_spot, "change_str": change_str,
-        "near_call_oi": near_call_oi, "near_put_oi": near_put_oi,
-        "sentiment_text": sentiment_text, "pcr_val": pcr_val,
-        "total_call_oi": total_call_oi, "total_put_oi": total_put_oi,
-        "today_call_chg": today_call_chg, "today_put_chg": today_put_chg,
-        "today_trend_text": today_trend_text, "banner_bg": banner_bg, "today_bg": today_bg
-    }
-        return {
         "final_spot": final_spot, "change_str": change_str,
         "near_call_oi": near_call_oi, "near_put_oi": near_put_oi,
         "sentiment_text": sentiment_text, "pcr_val": pcr_val,
