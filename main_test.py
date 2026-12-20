@@ -7,7 +7,8 @@ from oauth2client.service_account import ServiceAccountCredentials
 import datetime as dt
 
 # ====== CONFIG ======
-SHEET_NAME = "Upstox_Option_Chain"
+# ====== CONFIG ======
+SHEET_NAME = "Upstox_Option_Chain_Test"   # <-- અહીં નવું નામ આપ્યું છે
 TAB_NAME = "CurrentExp.Dec15"              # 1. વીકલી એક્સપાયરી ટેબ
 MONTHLY_TAB_NAME = "Monthly_Expiry"        # 2. ચાલુ મન્થલી એક્સપાયરી ટેબ
 NEXT_MONTHLY_TAB = "Next_2_Monthly"        # 3. Next & 2nd Next Monthly
