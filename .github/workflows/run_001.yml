@@ -2,8 +2,6 @@ name: Option Chain 001 Update
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '*/5 3-10 * * 1-5'
 
 jobs:
   update-sheet:
@@ -25,4 +23,3 @@ jobs:
         env:
           GCP_CREDENTIALS: ${{ secrets.GCP_CREDENTIALS }}
         run: python option_chain_001.py
-
