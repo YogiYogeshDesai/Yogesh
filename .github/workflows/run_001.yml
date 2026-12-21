@@ -24,4 +24,5 @@ jobs:
       - name: Run Option Chain Script
         env:
           GCP_CREDENTIALS: ${{ secrets.GCP_CREDENTIALS }}
-        run: python main_001.py
+        run: python option_chain_001.py
+
