@@ -1,0 +1,29 @@
+name: Option Chain 001 Update
+
+on:
+  workflow_dispatch:
+  schedule:
+    # સોમવાર થી શુક્રવાર, સવારે 9:15 થી 3:30 IST (3:45 UTC થી 10:00 UTC)
+    - cron: '*/5 3-10 * * 1-5'
+
+jobs:
+  update-sheet:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install requests pandas gspread oauth2client
+
+      - name: Run Option Chain Script
+        env:
+          GCP_CREDENTIALS: ${{ secrets.GCP_CREDENTIALS }}
+        run: python main_001.py
