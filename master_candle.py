@@ -122,11 +122,18 @@ def run_scanner():
     ist = pytz.timezone('Asia/Kolkata')
     ist_now = dt.datetime.now(ist)
     mins = ist_now.hour * 60 + ist_now.minute
+
+    # GitHub Actions માંથી આવતો Force Run ઇનપુટ ચેક કરો
+    force_run = os.environ.get("FORCE_RUN", "").lower() == "true" or \
+                os.environ.get("INPUT_FORCE_RUN", "").lower() == "true"
     
-    # માર્કેટ બંધ હોય ત્યારે (9:00 AM પહેલાં, 3:45 PM પછી, અને શનિ-રવિ) સ્કિપ કરશે
-    if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
-        print("⏸️ Market closed. Skipping update.")
+    # માર્કેટ બંધ હોય ત્યારે (9:00 AM પહેલાં, 3:45 PM પછી, અને શનિ-રવિ) સ્કિપ કરશે (જો Force Run અનચેક હોય તો)
+    if not force_run and (ist_now.weekday() >= 5 or mins < 540 or mins > 945):
+        print("⏸️ Market closed. Skipping update. (Force Run is unchecked)")
         return
+
+    if force_run:
+        print("⚡ Force Run enabled! Running even if market is closed...")
 
     now_str = ist_now.strftime("%d-%m-%Y %H:%M:%S")
     stocks = get_fno_stocks()
