@@ -460,9 +460,17 @@ def run_once():
     print("🚀 Script started...")
     ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
     mins = ist_now.hour * 60 + ist_now.minute
-    if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
-        print("⏸️ Market closed. Skipping update.")
+
+    # GitHub Actions માંથી આવતો Force Run ઇનપુટ ચેક કરો
+    force_run = os.environ.get("FORCE_RUN", "").lower() == "true" or \
+                os.environ.get("INPUT_FORCE_RUN", "").lower() == "true"
+
+    if not force_run and (ist_now.weekday() >= 5 or mins < 540 or mins > 945):
+        print("⏸️ Market closed. Skipping update. (Force Run is unchecked)")
         return
+
+    if force_run:
+        print("⚡ Force Run enabled! Running even if market is closed...")
 
     token = (sheet.acell(TOKEN_CELL).value or "").strip()
     if not token:
@@ -561,6 +569,8 @@ def run_once():
         ])
     except Exception as e:
         print(f"Color format note: {e}")
+
+    print(f"✅ All 4 Expiries Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
 
     print(f"✅ All 4 Expiries Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
 
