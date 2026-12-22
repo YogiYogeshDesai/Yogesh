@@ -572,7 +572,3 @@ def run_once():
 
     print(f"✅ All 4 Expiries Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
 
-    print(f"✅ All 4 Expiries Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
-
-if __name__ == "__main__":
-    run_once()
