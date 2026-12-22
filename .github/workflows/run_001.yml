@@ -2,6 +2,12 @@ name: Option Chain 001 Update
 
 on:
   workflow_dispatch:
+    inputs:
+      force_run:
+        description: 'Force Run (માર્કેટ બંધ હોય ત્યારે પણ ચલાવો)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   update-sheet:
@@ -22,4 +28,5 @@ jobs:
       - name: Run Option Chain Script
         env:
           GCP_CREDENTIALS: ${{ secrets.GCP_CREDENTIALS }}
+          FORCE_RUN: ${{ github.event.inputs.force_run }}
         run: python option_chain_001.py
