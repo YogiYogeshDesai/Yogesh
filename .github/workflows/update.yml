@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '*/1 3-10 * * 1-5'
   workflow_dispatch:
+    inputs:
+      force_run:
+        description: 'Force Run (માર્કેટ બંધ હોય ત્યારે પણ ચલાવો)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   update:
@@ -16,4 +22,5 @@ jobs:
       - run: pip install requests pandas gspread oauth2client
       - env:
           GCP_CREDENTIALS: ${{ secrets.GCP_CREDENTIALS }}
+          FORCE_RUN: ${{ github.event.inputs.force_run }}
         run: python main.py
