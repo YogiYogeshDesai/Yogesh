@@ -458,7 +458,7 @@ def run_once():
         print("⏸️ Market closed. Skipping update.")
         return
 
-    token = (sheet.acell(TOKEN_CELL).value or "").strip()
+    token = ACCESS_TOKEN
     if not token:
         print("❌ B1 માં access_token નથી.")
         return
