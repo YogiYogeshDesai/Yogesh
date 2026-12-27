@@ -14,10 +14,11 @@ NEXT_MONTHLY_TAB = "Next_2_Monthly"
 BACKUP_TAB_NAME = "Backup_History"
 PREV_DATA_TAB_NAME = "prevDay_Bacup"
 
-# જ્યાંથી ઓટોમેટિક ટોકન લાવવાનો છે તે ફાઇલની ID:
-TOKEN_SHEET_ID = "1kIKvEm7YGPdYwSH4aW6ozulQM0D1KwSjO9DNDz40jQYો"
+# જ્યાંથી ઓટોમેટિક ટોકન લાવવાનો છે તે ફાઇલની સાચી ID:
+TOKEN_SHEET_ID = "1kIKvEm7YGPdYwSH4aW6ozulQM0D1KwSjO9DNDz40jQY"
 TOKEN_TAB_NAME = "Config"
 TOKEN_CELL = "B1"
+
 
 
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
