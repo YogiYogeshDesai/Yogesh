@@ -14,10 +14,11 @@ NEXT_MONTHLY_TAB = "Next_2_Monthly"
 BACKUP_TAB_NAME = "Backup_History"
 PREV_DATA_TAB_NAME = "prevDay_Bacup"
 
-# જ્યાંથી ઓટોમેટિક ટોકન લાવવાનો છે તે ફાઇલ:
-TOKEN_SHEET_NAME = "Upstox Token Login"
+# જ્યાંથી ઓટોમેટિક ટોકન લાવવાનો છે તે ફાઇલની ID:
+TOKEN_SHEET_ID = "1kIKvEm7YGPdYwSH4aW6ozulQM0D1KwSjO9DNDz40jQYો"
 TOKEN_TAB_NAME = "Config"
 TOKEN_CELL = "B1"
+
 
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
 START_RANGE = "C7"
@@ -31,7 +32,7 @@ creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
 client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
 # 1. "Upstox Token Login" ના "Config" ટેબના B1 માંથી નવો ટોકન લાવો
-token_spreadsheet = client.open(TOKEN_SHEET_NAME)
+token_spreadsheet = client.open_by_key(TOKEN_SHEET_ID)
 token_tab = token_spreadsheet.worksheet(TOKEN_TAB_NAME)
 ACCESS_TOKEN = token_tab.acell(TOKEN_CELL).value.strip()
 
