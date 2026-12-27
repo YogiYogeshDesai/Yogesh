@@ -8,15 +8,19 @@ import datetime as dt
 
 # ====== CONFIG ======
 SHEET_NAME = "Upstox_Option_Chain"
-TAB_NAME = "current expiry (001)"          # 1. તમારી નવી વીકલી એક્સપાયરી ટેબ
-MONTHLY_TAB_NAME = "Monthly_Expiry"        # 2. ચાલુ મન્થલી એક્સપાયરી ટેબ
-NEXT_MONTHLY_TAB = "Next_2_Monthly"        # 3. Next & 2nd Next Monthly
+TAB_NAME = "current expiry (001)"
+MONTHLY_TAB_NAME = "Monthly_Expiry"
+NEXT_MONTHLY_TAB = "Next_2_Monthly"
 BACKUP_TAB_NAME = "Backup_History"
-PREV_DATA_TAB_NAME = "prevDay_Bacup"       # 4. ઓટો-બેકઅપ ટેબ
+PREV_DATA_TAB_NAME = "prevDay_Bacup"
+
+# જ્યાંથી ઓટોમેટિક ટોકન લાવવાનો છે તે ફાઇલ:
+TOKEN_SHEET_NAME = "Upstox Token Login"
+TOKEN_TAB_NAME = "Config"
 TOKEN_CELL = "B1"
+
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
 START_RANGE = "C7"
-# ====================
 
 p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
 p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
@@ -26,6 +30,15 @@ creds_dict = json.loads(os.environ.get("GCP_CREDENTIALS"))
 creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
 client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
+# 1. "Upstox Token Login" ના "Config" ટેબના B1 માંથી નવો ટોકન લાવો
+token_spreadsheet = client.open(TOKEN_SHEET_NAME)
+token_tab = token_spreadsheet.worksheet(TOKEN_TAB_NAME)
+ACCESS_TOKEN = token_tab.acell(TOKEN_CELL).value.strip()
+
+# 2. આ નવો ટોકન "Upstox_Option_Chain" ના "current expiry (001)" ટેબના B1 માં ઓટોમેટિક લખી દો (જેથી બીજી GitHub સ્ક્રિપ્ટ્સને પણ મળી રહે)
+main_sheet = spreadsheet.worksheet(TAB_NAME)
+if main_sheet.acell(TOKEN_CELL).value != ACCESS_TOKEN:
+    main_sheet.update_acell(TOKEN_CELL, ACCESS_TOKEN)
 
 def get_or_create_tab(tab_title, rows="120", cols="26"):
     try:
