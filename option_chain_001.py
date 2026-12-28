@@ -34,29 +34,28 @@ creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
 client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
 
-# ફક્ત બેકગ્રાઉન્ડમાં ટોકન લાવવો (શીટના B1 માં લખવાનું બંધ કર્યું છે)
 token_spreadsheet = client.open_by_key(TOKEN_SHEET_ID)
 token_tab = token_spreadsheet.worksheet(TOKEN_TAB_NAME)
 ACCESS_TOKEN = token_tab.acell(TOKEN_CELL).value.strip()
 
-def get_or_create_tab(tab_title, rows="120", cols="26"):
+def get_or_create_tab(tab_title, rows="120", cols="24"):
     try:
         return spreadsheet.worksheet(tab_title)
     except gspread.exceptions.WorksheetNotFound:
         return spreadsheet.add_worksheet(title=tab_title, rows=rows, cols=cols)
 
-sheet = get_or_create_tab(TAB_NAME)
-monthly_sheet = get_or_create_tab(MONTHLY_TAB_NAME)
-next_monthly_sheet = get_or_create_tab(NEXT_MONTHLY_TAB, rows="150", cols="26")
+sheet = get_or_create_tab(TAB_NAME, rows="60", cols="22")
+monthly_sheet = get_or_create_tab(MONTHLY_TAB_NAME, rows="60", cols="22")
+next_monthly_sheet = get_or_create_tab(NEXT_MONTHLY_TAB, rows="100", cols="22")
 backup_sheet = get_or_create_tab(BACKUP_TAB_NAME, rows="5000", cols="15")
 prev_data_sheet = get_or_create_tab(PREV_DATA_TAB_NAME, rows="200", cols="25")
 
 COLUMNS = [
-    'call_delta', 'call_vol Today', 'call_vol P.day', 'call_oi_chg', 'call_oi',
-    'call_p.low', 'call_low', 'call_p.high', 'call_high', 'call_ltp',
-    'strike',
-    'put_ltp', 'put_high', 'put_prevhigh', 'put_low', 'put_prevlow',
-    'put_oi', 'put_oi_chg', 'put_vol P.day', 'put_delta'
+    'Call Delta', 'Call Vol', 'Prev Vol', 'Call OI Chg', 'Call OI',
+    'Call P.Low', 'Call Low', 'Call P.High', 'Call High', 'Call LTP',
+    'STRIKE',
+    'Put LTP', 'Put High', 'Put P.High', 'Put Low', 'Put P.Low',
+    'Put OI', 'Put OI Chg', 'Put Prev Vol', 'Put Delta'
 ]
 
 PREV_HEADERS = [
@@ -71,7 +70,7 @@ def get_nifty_future_key(headers, ist_now):
     try:
         resp = requests.get(
             URL_CONTRACT,
-            params={"instrument_key": INSTRUMENT_KEY},
+            params={"instrument_key": "NSE_FO|NIFTY"},
             headers=headers,
             timeout=10
         )
@@ -86,27 +85,26 @@ def get_nifty_future_key(headers, ist_now):
                 futs.sort(key=lambda x: x.get("expiry", ""))
                 return futs[0].get("instrument_key")
     except Exception as e:
-        print(f"Future key error: {e}")
+        print(f"Future key note: {e}")
     return None
-
 def update_top_indices_ticker(target_sheet, headers, ist_now):
     fut_key = get_nifty_future_key(headers, ist_now)
     items = [
         ("NIFTY", "NSE_INDEX|Nifty 50", "A1:B1", "A2:B2", True),
-        ("Nifty Future", fut_key, "C1:D1", "C2:D2", True),
-        ("Nifty IT", "NSE_INDEX|Nifty IT", "E1:F1", "E2:F2", True),
-        ("Nifty Realty", "NSE_INDEX|Nifty Realty", "G1:H1", "G2:H2", True),
-        ("Nifty Bank", "NSE_INDEX|Nifty Bank", "I1:J1", "I2:J2", True),
-        ("Nifty Infra", "NSE_INDEX|Nifty Infra", "K1", "K2", False),
-        ("Nifty Energy", "NSE_INDEX|Nifty Energy", "L1", "L2", False),
-        ("Nifty Fin Service", "NSE_INDEX|Nifty Fin Service", "M1", "M2", False),
-        ("Nifty PSU Bank", "NSE_INDEX|Nifty PSU Bank", "N1", "N2", False),
-        ("Nifty PSE", "NSE_INDEX|Nifty PSE", "O1", "O2", False),
-        ("Nifty FMCG", "NSE_INDEX|Nifty FMCG", "P1", "P2", False),
-        ("Nifty Auto", "NSE_INDEX|Nifty Auto", "Q1", "Q2", False),
-        ("Nifty Pharma", "NSE_INDEX|Nifty Pharma", "R1", "R2", False),
-        ("Nifty Metal", "NSE_INDEX|Nifty Metal", "S1", "S2", False),
-        ("Nifty Media", "NSE_INDEX|Nifty Media", "T1", "T2", False),
+        ("NIFTY FUT", fut_key, "C1:D1", "C2:D2", True),
+        ("NIFTY IT", "NSE_INDEX|Nifty IT", "E1:F1", "E2:F2", True),
+        ("NIFTY REALTY", "NSE_INDEX|Nifty Realty", "G1:H1", "G2:H2", True),
+        ("NIFTY BANK", "NSE_INDEX|Nifty Bank", "I1:J1", "I2:J2", True),
+        ("INFRA", "NSE_INDEX|Nifty Infra", "K1", "K2", False),
+        ("ENERGY", "NSE_INDEX|Nifty Energy", "L1", "L2", False),
+        ("FIN SERV", "NSE_INDEX|Nifty Fin Service", "M1", "M2", False),
+        ("PSU BANK", "NSE_INDEX|Nifty PSU Bank", "N1", "N2", False),
+        ("PSE", "NSE_INDEX|Nifty PSE", "O1", "O2", False),
+        ("FMCG", "NSE_INDEX|Nifty FMCG", "P1", "P2", False),
+        ("AUTO", "NSE_INDEX|Nifty Auto", "Q1", "Q2", False),
+        ("PHARMA", "NSE_INDEX|Nifty Pharma", "R1", "R2", False),
+        ("METAL", "NSE_INDEX|Nifty Metal", "S1", "S2", False),
+        ("MEDIA", "NSE_INDEX|Nifty Media", "T1", "T2", False),
     ]
     valid_keys = [k for _, k, _, _, _ in items if k]
     quote_data = {}
@@ -123,14 +121,33 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         except Exception as e:
             print(f"Ticker quote error: {e}")
 
-    header_bg = {"red": 0.89, "green": 0.93, "blue": 0.98}
-    green_txt = {"red": 0.05, "green": 0.55, "blue": 0.15}
+    header_bg = {"red": 0.90, "green": 0.94, "blue": 0.99}
+    green_txt = {"red": 0.04, "green": 0.52, "blue": 0.16}
     red_txt = {"red": 0.80, "green": 0.08, "blue": 0.08}
+    border_style = {"style": "SOLID", "color": {"red": 0.82, "green": 0.85, "blue": 0.90}}
 
     updates = []
     formats = [
-        {"range": "A1:T1", "format": {"backgroundColor": header_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE"}},
-        {"range": "A2:T2", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE", "wrapStrategy": "WRAP"}}
+        {
+            "range": "A1:T1",
+            "format": {
+                "backgroundColor": header_bg,
+                "textFormat": {"bold": True, "fontSize": 9, "foregroundColor": {"red": 0.12, "green": 0.16, "blue": 0.24}},
+                "horizontalAlignment": "CENTER",
+                "verticalAlignment": "MIDDLE",
+                "borders": {"top": border_style, "bottom": border_style, "left": border_style, "right": border_style}
+            }
+        },
+        {
+            "range": "A2:T2",
+            "format": {
+                "backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0},
+                "horizontalAlignment": "CENTER",
+                "verticalAlignment": "MIDDLE",
+                "wrapStrategy": "WRAP",
+                "borders": {"top": border_style, "bottom": border_style, "left": border_style, "right": border_style}
+            }
+        }
     ]
 
     for label, ikey, h_rng, v_rng, is_merged in items:
@@ -164,13 +181,61 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
             if prev > 0:
                 pct = (chg / prev) * 100.0
 
-        cell_text = f"{ltp:.2f}\n{chg:.2f} ({pct:.2f}%)"
+        cell_text = f"{ltp:,.2f}\n{chg:+.2f} ({pct:+.2f}%)"
         updates.append({"range": top_left_v, "values": [[cell_text]]})
         txt_color = green_txt if chg >= 0 else red_txt
-        formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "foregroundColor": txt_color}}})
+        formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "fontSize": 9, "foregroundColor": txt_color}}})
 
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
+def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
+    # A થી T (20 કોલમ) ની પહોળાઈ એવી સેટ કરી છે કે 100% PC સ્ક્રીન પર આખું ટેબલ સ્ક્રોલ વગર દેખાય
+    col_widths = [
+        62, 82, 78, 82, 84,   # A-E: Delta, Vol, P.Vol, OI Chg, OI
+        70, 68, 70, 68, 68,   # F-J: P.Low, Low, P.High, High, LTP
+        74,                   # K: STRIKE
+        68, 68, 70, 68, 70,   # L-P: Put LTP, High, P.High, Low, P.Low
+        84, 82, 78, 62        # Q-T: Put OI, OI Chg, P.Vol, Delta
+    ]
+    requests_body = []
+    for idx, w in enumerate(col_widths):
+        requests_body.append({
+            "updateDimensionProperties": {
+                "range": {
+                    "sheetId": target_sheet.id,
+                    "dimension": "COLUMNS",
+                    "startIndex": idx,
+                    "endIndex": idx + 1
+                },
+                "properties": {"pixelSize": w},
+                "fields": "pixelSize"
+            }
+        })
+
+    if has_top_ticker:
+        row_heights = [(0, 1, 24), (1, 2, 36), (2, 3, 10), (3, 7, 23), (7, 8, 10), (8, 9, 28), (9, 32, 21)]
+    else:
+        row_heights = [(0, 4, 23), (4, 5, 10), (5, 6, 28), (6, 29, 21)]
+
+    for start_r, end_r, h in row_heights:
+        requests_body.append({
+            "updateDimensionProperties": {
+                "range": {
+                    "sheetId": target_sheet.id,
+                    "dimension": "ROWS",
+                    "startIndex": start_r,
+                    "endIndex": end_r
+                },
+                "properties": {"pixelSize": h},
+                "fields": "pixelSize"
+            }
+        })
+
+    try:
+        spreadsheet.batch_update({"requests": requests_body})
+    except Exception as e:
+        print(f"Dimension note: {e}")
+
 def load_prev_store():
     vals = prev_data_sheet.get_all_values()
     store = {}
@@ -178,7 +243,6 @@ def load_prev_store():
         return store
 
     header_c7 = (vals[6][2] if len(vals[6]) > 2 else "").strip()
-
     if header_c7 == "date":
         for r in vals[7:]:
             if len(r) >= 21 and r[3] and r[4]:
@@ -217,16 +281,15 @@ def save_prev_store(store):
     prev_data_sheet.batch_format([
         {"range": "C7:U7", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
     ])
-
 def calculate_max_pain(df):
     if df.empty:
         return 0
-    strikes = df['strike'].tolist()
+    strikes = df['STRIKE'].tolist()
     min_pain = float('inf')
     mp_strike = strikes[0]
     for test_s in strikes:
-        call_pain = sum(max(0.0, test_s - s) * oi for s, oi in zip(df['strike'], df['call_oi']))
-        put_pain = sum(max(0.0, s - test_s) * oi for s, oi in zip(df['strike'], df['put_oi']))
+        call_pain = sum(max(0.0, test_s - s) * oi for s, oi in zip(df['STRIKE'], df['Call OI']))
+        put_pain = sum(max(0.0, s - test_s) * oi for s, oi in zip(df['STRIKE'], df['Put OI']))
         total_pain = call_pain + put_pain
         if total_pain < min_pain:
             min_pain = total_pain
@@ -298,6 +361,7 @@ def get_all_expiries(headers, ist_now):
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
+
 def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_rows=0):
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
@@ -399,40 +463,39 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         prev_store[key] = rec
 
         rows.append([
-            cg.get('delta', 0), c_vol, rec["c_prev_vol"], c_oi_chg, c_oi,
-            rec["c_prev_low"], rec["c_today_low"], rec["c_prev_high"], rec["c_today_high"], c_ltp,
-            strike,
-            p_ltp, rec["p_today_high"], rec["p_prev_high"], rec["p_today_low"], rec["p_prev_low"],
-            p_oi, p_oi_chg, rec["p_prev_vol"], pg.get('delta', 0)
+            round(float(cg.get('delta', 0) or 0), 2), int(c_vol), int(rec["c_prev_vol"]), int(c_oi_chg), int(c_oi),
+            round(float(rec["c_prev_low"]), 2), round(float(rec["c_today_low"]), 2), round(float(rec["c_prev_high"]), 2), round(float(rec["c_today_high"]), 2), round(c_ltp, 2),
+            int(strike) if strike.is_integer() else strike,
+            round(p_ltp, 2), round(float(rec["p_today_high"]), 2), round(float(rec["p_prev_high"]), 2), round(float(rec["p_today_low"]), 2), round(float(rec["p_prev_low"]), 2),
+            int(p_oi), int(p_oi_chg), int(rec["p_prev_vol"]), round(float(pg.get('delta', 0) or 0), 2)
         ])
-    df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('strike').reset_index(drop=True)
+    df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('STRIKE').reset_index(drop=True)
     max_pain_val = calculate_max_pain(df)
 
     r1 = 1 + offset
     r2 = 2 + offset
     r3 = 3 + offset
     r4 = 4 + offset
-    r5 = 5 + offset
     r6 = 6 + offset
     r7 = 7 + offset
-    r8 = 8 + offset
-    r13 = 13 + offset
-    r23 = 23 + offset
-    r28 = 28 + offset
+    r12 = 12 + offset
+    r22 = 22 + offset
+    r27 = 27 + offset
 
-    target_sheet.batch_clear([f"A{r1}:W{r28 + 3}"])
+    target_sheet.batch_clear([f"A{r1}:V{r27 + 3}"])
 
     now_str = ist_now.strftime("%I:%M:%S %p")
-    change_str = f"{net_change:+.2f}"
+    pct_chg = (net_change / (final_spot - net_change) * 100) if (final_spot - net_change) > 0 else 0
+    change_str = f"{net_change:+.2f} ({pct_chg:+.2f}%)"
 
     near_df = df.iloc[5:16] if len(df) >= 16 else df
-    near_call_oi = int(near_df['call_oi'].sum())
-    near_put_oi = int(near_df['put_oi'].sum())
-    total_call_oi = int(df['call_oi'].sum())
-    total_put_oi = int(df['put_oi'].sum())
+    near_call_oi = int(near_df['Call OI'].sum())
+    near_put_oi = int(near_df['Put OI'].sum())
+    total_call_oi = int(df['Call OI'].sum())
+    total_put_oi = int(df['Put OI'].sum())
 
-    today_call_chg = int(near_df['call_oi_chg'].sum())
-    today_put_chg = int(near_df['put_oi_chg'].sum())
+    today_call_chg = int(near_df['Call OI Chg'].sum())
+    today_put_chg = int(near_df['Put OI Chg'].sum())
 
     is_bullish = near_put_oi > near_call_oi
     sentiment_text = "PUT WRITING (BULLISH)" if is_bullish else "CALL WRITING (BEARISH)"
@@ -441,101 +504,128 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
 
-    try:
-        target_sheet.merge_cells(f"L{r4}:N{r4}")
-    except Exception:
-        pass
+    for m_rng in [f"C{r1}:E{r1}", f"C{r2}:E{r2}", f"C{r3}:E{r3}", f"C{r4}:E{r4}", f"G{r1}:N{r1}", f"R{r1}:T{r1}", f"R{r2}:T{r2}", f"R{r3}:T{r3}", f"R{r4}:T{r4}"]:
+        try:
+            target_sheet.merge_cells(m_rng)
+        except Exception:
+            pass
 
     updates = [
-        {"range": f"F{r1}", "values": [["Last Update:"]]},
-        {"range": f"G{r1}", "values": [[now_str]]},
-        {"range": f"C{r2}", "values": [[expiry_date]]},
-        {"range": f"E{r2}", "values": [["Max Pain:"]]},
-        {"range": f"F{r2}", "values": [[max_pain_val]]},
-        {"range": f"C{r3}", "values": [[f"{float(final_spot):.2f}"]]},
-        {"range": f"C{r4}", "values": [[change_str]]},
-        {"range": f"F{r4}", "values": [["Call Writing:"]]},
-        {"range": f"G{r4}", "values": [[f"=SUM(G{r13}:G{r23})"]]},
-        {"range": f"L{r4}", "values": [[f'=IF(S{r4}>G{r4}, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
-        {"range": f"S{r4}", "values": [[f"=SUM(S{r13}:S{r23})"]]},
-        {"range": f"T{r4}", "values": [["Put Writing:"]]},
-        {"range": f"M{r5}", "values": [["PCR"]]},
-        {"range": f"O{r5}", "values": [[f"=IFERROR(ROUND(S{r4}/G{r4}, 2), 0)"]]},
-        {"range": f"Q{r5}", "values": [["Today OI Chg:"]]},
-        {"range": f"R{r5}", "values": [[f"{today_call_chg:+}"]]},
-        {"range": f"S{r5}", "values": [[f"{today_put_chg:+}"]]},
-        {"range": f"T{r5}", "values": [[today_trend_text]]},
-        {"range": f"D{r6}", "values": [[f"=SUM(D{r8}:D{r28})"]]},
-        {"range": f"G{r6}", "values": [[f"=SUM(G{r8}:G{r28})"]]},
-        {"range": f"M{r6}", "values": [["TOTAL OI"]]},
-        {"range": f"S{r6}", "values": [[f"=SUM(S{r8}:S{r28})"]]},
-        {"range": f"C{r7}", "values": [COLUMNS] + df.values.tolist()}
-    ]
-    if title_label:
-        updates.append({"range": f"C{r1}", "values": [[title_label]]})
+        # Left Card (A-E): Expiry, Spot, Change, Max Pain
+        {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
+        {"range": f"C{r1}", "values": [[expiry_date]]},
+        {"range": f"A{r2}", "values": [["Spot Price"]]},
+        {"range": f"C{r2}", "values": [[round(float(final_spot), 2)]]},
+        {"range": f"A{r3}", "values": [["Net Change"]]},
+        {"range": f"C{r3}", "values": [[change_str]]},
+        {"range": f"A{r4}", "values": [["Max Pain"]]},
+        {"range": f"C{r4}", "values": [[max_pain_val]]},
 
+        # Center Card (G-N): Sentiment Banner, PCR, Call/Put Writing
+        {"range": f"G{r1}", "values": [[f'=IF(M{r4}>I{r4}, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
+        {"range": f"G{r3}", "values": [["PCR"]]},
+        {"range": f"I{r3}", "values": [[f"=IFERROR(ROUND(M{r4}/I{r4}, 2), 0)"]]},
+        {"range": f"G{r4}", "values": [["Call Writing"]]},
+        {"range": f"I{r4}", "values": [[f"=SUM(E{r12}:E{r22})"]]},
+        {"range": f"K{r4}", "values": [["Put Writing"]]},
+        {"range": f"M{r4}", "values": [[f"=SUM(Q{r12}:Q{r22})"]]},
+
+        # Right Card (P-T): Last Update, Today OI Chg, Trend, Total OI
+        {"range": f"P{r1}", "values": [["Last Update"]]},
+        {"range": f"R{r1}", "values": [[now_str]]},
+        {"range": f"P{r2}", "values": [["Today OI Chg"]]},
+        {"range": f"R{r2}", "values": [[f"Call: {today_call_chg:+,}  |  Put: {today_put_chg:+,}"]]},
+        {"range": f"P{r3}", "values": [["Today Trend"]]},
+        {"range": f"R{r3}", "values": [[today_trend_text]]},
+        {"range": f"P{r4}", "values": [["Total OI"]]},
+        {"range": f"R{r4}", "values": [[f"Call: {total_call_oi:,}  |  Put: {total_put_oi:,}"]]},
+
+        # Main Option Chain Table (Row r6 = Header, Row r7:r27 = 21 Strikes)
+        {"range": f"A{r6}", "values": [COLUMNS] + df.values.tolist()}
+    ]
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
 
-    red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
-    green_bg = {"red": 0.72, "green": 0.88, "blue": 0.80}
-    dark_red_bg = {"red": 0.90, "green": 0.45, "blue": 0.45}
-    dark_green_bg = {"red": 0.40, "green": 0.80, "blue": 0.55}
-    bright_green_bg = {"red": 0.55, "green": 0.95, "blue": 0.65}
-    mp_bg = {"red": 1.0, "green": 0.88, "blue": 0.65}
+    card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
+    navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
+    strike_bg = {"red": 0.93, "green": 0.95, "blue": 0.98}
+    zebra_bg = {"red": 0.98, "green": 0.99, "blue": 1.0}
+    red_bg = {"red": 0.98, "green": 0.84, "blue": 0.84}
+    green_bg = {"red": 0.80, "green": 0.94, "blue": 0.85}
+    dark_red_bg = {"red": 0.92, "green": 0.50, "blue": 0.50}
+    dark_green_bg = {"red": 0.45, "green": 0.82, "blue": 0.58}
+    bright_green_bg = {"red": 0.65, "green": 0.95, "blue": 0.72}
+    mp_bg = {"red": 1.0, "green": 0.91, "blue": 0.70}
+    thin_b = {"style": "SOLID", "color": {"red": 0.84, "green": 0.87, "blue": 0.91}}
 
     banner_bg = green_bg if is_bullish else red_bg
     today_bg = green_bg if is_today_bullish else red_bg
 
     formats = [
-        {"range": f"A{r1}:V{r28 + 3}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}}},
-        {"range": f"E{r2}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "RIGHT"}},
-        {"range": f"F{r2}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"C{r3}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}}},
-        {"range": f"C{r4}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"G{r4}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"S{r4}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"L{r4}:N{r4}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"D{r6}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"Q{r5}", "format": {"textFormat": {"bold": True}}},
-        {"range": f"R{r5}", "format": {"backgroundColor": red_bg if today_call_chg >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"S{r5}", "format": {"backgroundColor": green_bg if today_put_chg >= 0 else red_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"T{r5}", "format": {"backgroundColor": today_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"C{r7}:V{r7}", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
-    ]
-    if title_label:
-        formats.append({"range": f"C{r1}", "format": {"backgroundColor": {"red": 0.85, "green": 0.92, "blue": 1.0}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}})
+        {"range": f"A{r1}:T{r27 + 1}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False, "fontSize": 9}, "verticalAlignment": "MIDDLE"}},
+        # 3 Summary Cards Styling
+        {"range": f"A{r1}:E{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
+        {"range": f"G{r1}:N{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
+        {"range": f"P{r1}:T{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
+        {"range": f"A{r1}:B{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}}},
+        {"range": f"P{r1}:Q{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}}},
+        {"range": f"C{r1}:E{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"C{r2}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
+        {"range": f"C{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}}},
+        {"range": f"C{r4}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}}},
+        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 10}, "horizontalAlignment": "CENTER"}},
+        {"range": f"G{r3}:N{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"I{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
+        {"range": f"M{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
+        {"range": f"R{r1}:T{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "LEFT"}},
+        {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg, "horizontalAlignment": "CENTER"}},
 
-    if final_spot > 0 and not df.empty:
-        df['strike'] = pd.to_numeric(df['strike'], errors='coerce')
-        atm_row_num = r8 + int((df['strike'] - float(final_spot)).abs().idxmin())
-        formats.append({"range": f"C{atm_row_num}:V{atm_row_num}", "format": {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.4}, "textFormat": {"bold": True}}})
+        # Dark Navy Table Header (Row r6)
+        {"range": f"A{r6}:T{r6}", "format": {"backgroundColor": navy_bg, "textFormat": {"bold": True, "fontSize": 9, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}}, "horizontalAlignment": "CENTER"}},
+
+        # Table Data Alignment & Comma Formatting
+        {"range": f"A{r7}:T{r27}", "format": {"horizontalAlignment": "RIGHT", "borders": {"bottom": thin_b}}},
+        {"range": f"A{r7}:A{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
+        {"range": f"T{r7}:T{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
+        {"range": f"B{r7}:E{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
+        {"range": f"Q{r7}:S{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
+        {"range": f"F{r7}:J{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
+        {"range": f"L{r7}:P{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
+        {"range": f"K{r7}:K{r27}", "format": {"backgroundColor": strike_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0"}}}
+    ]
+
+    for idx, row in df.iterrows():
+        curr_r = r7 + idx
+        if idx % 2 == 1:
+            formats.append({"range": f"A{curr_r}:J{curr_r}", "format": {"backgroundColor": zebra_bg}})
+            formats.append({"range": f"L{curr_r}:T{curr_r}", "format": {"backgroundColor": zebra_bg}})
+
+        if row['Call OI Chg'] < 0:
+            formats.append({"range": f"D{curr_r}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}}})
+        elif row['Call OI Chg'] > 0:
+            formats.append({"range": f"D{curr_r}", "format": {"backgroundColor": red_bg}})
+
+        if row['Put OI Chg'] > 0:
+            formats.append({"range": f"R{curr_r}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}}})
+        elif row['Put OI Chg'] < 0:
+            formats.append({"range": f"R{curr_r}", "format": {"backgroundColor": red_bg}})
+
+        if row['Call P.High'] > 0 and row['Call LTP'] > row['Call P.High']:
+            formats.append({"range": f"J{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
+        if row['Prev Vol'] > 0 and row['Call Vol'] > row['Prev Vol']:
+            formats.append({"range": f"B{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
+        if row['Put P.High'] > 0 and row['Put LTP'] > row['Put P.High']:
+            formats.append({"range": f"L{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
 
     if not df.empty:
-        max_c_idx = int(df['call_oi'].idxmax())
-        max_p_idx = int(df['put_oi'].idxmax())
-        formats.append({"range": f"G{r8 + max_c_idx}", "format": {"backgroundColor": dark_red_bg, "textFormat": {"bold": True}}})
-        formats.append({"range": f"S{r8 + max_p_idx}", "format": {"backgroundColor": dark_green_bg, "textFormat": {"bold": True}}})
+        max_c_idx = int(df['Call OI'].idxmax())
+        max_p_idx = int(df['Put OI'].idxmax())
+        formats.append({"range": f"E{r7 + max_c_idx}", "format": {"backgroundColor": dark_red_bg, "textFormat": {"bold": True}}})
+        formats.append({"range": f"Q{r7 + max_p_idx}", "format": {"backgroundColor": dark_green_bg, "textFormat": {"bold": True}}})
 
-        for idx, row in df.iterrows():
-            curr_r = r8 + idx
-            if row['call_oi_chg'] < 0:
-                formats.append({"range": f"F{curr_r}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}}})
-            elif row['call_oi_chg'] > 0:
-                formats.append({"range": f"F{curr_r}", "format": {"backgroundColor": red_bg}})
-
-            if row['put_oi_chg'] > 0:
-                formats.append({"range": f"T{curr_r}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}}})
-            elif row['put_oi_chg'] < 0:
-                formats.append({"range": f"T{curr_r}", "format": {"backgroundColor": red_bg}})
-
-            if row['call_p.high'] > 0 and row['call_ltp'] > row['call_p.high']:
-                formats.append({"range": f"L{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
-
-            if row['call_vol P.day'] > 0 and row['call_vol Today'] > row['call_vol P.day']:
-                formats.append({"range": f"D{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
-
-            if row['put_prevhigh'] > 0 and row['put_ltp'] > row['put_prevhigh']:
-                formats.append({"range": f"N{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
+    if final_spot > 0 and not df.empty:
+        df['STRIKE'] = pd.to_numeric(df['STRIKE'], errors='coerce')
+        atm_row_num = r7 + int((df['STRIKE'] - float(final_spot)).abs().idxmin())
+        formats.append({"range": f"A{atm_row_num}:T{atm_row_num}", "format": {"backgroundColor": {"red": 1.0, "green": 0.96, "blue": 0.55}, "textFormat": {"bold": True}}})
 
     target_sheet.batch_format(formats)
 
@@ -546,7 +636,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             print(f"Freeze note: {e}")
 
     return {
-        "final_spot": final_spot, "change_str": change_str,
+        "final_spot": final_spot, "change_str": f"{net_change:+.2f}",
         "near_call_oi": near_call_oi, "near_put_oi": near_put_oi,
         "sentiment_text": sentiment_text, "pcr_val": pcr_val,
         "total_call_oi": total_call_oi, "total_put_oi": total_put_oi,
@@ -574,8 +664,9 @@ def run_once():
         print("❌ Expiry date મળી નથી (નવો Access Token Config B1 માં નાખો).")
         return
 
-    # 1. ઉપરની 2 રોમાં બધા Indices / Sector Ticker અપડેટ કરો
+    # 1. Top Ticker + PC Screen Auto-Fit Layout
     update_top_indices_ticker(sheet, headers, ist_now)
+    apply_pc_screen_layout(sheet, has_top_ticker=True)
 
     spot, net_change = 0.0, 0.0
     try:
@@ -592,22 +683,24 @@ def run_once():
 
     prev_store = load_prev_store()
 
-    # 2. Weekly Sheet Update (Row 4 થી શરૂ થશે: offset=3, freeze_rows=10)
-    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=3, freeze_rows=10)
+    # 2. Weekly Sheet Update (Row 4 થી શરૂ થશે: offset=3, freeze_rows=9)
+    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=3, freeze_rows=9)
     if not w_res:
         return
 
     # 3. Current Monthly Sheet Update
     if len(monthly_list) >= 1:
-        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY", freeze_rows=7)
+        apply_pc_screen_layout(monthly_sheet, has_top_ticker=False)
+        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY", freeze_rows=6)
 
     # 4. Next Month & 2nd Next Month
     if len(monthly_list) >= 2:
+        apply_pc_screen_layout(next_monthly_sheet, has_top_ticker=False)
         m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
         fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, prev_store, offset=0, title_label=m1_name, freeze_rows=0)
     if len(monthly_list) >= 3:
         m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=30, title_label=m2_name, freeze_rows=0)
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=29, title_label=m2_name, freeze_rows=0)
 
     save_prev_store(prev_store)
     # 5. Backup History Update
@@ -661,7 +754,7 @@ def run_once():
     except Exception as e:
         print(f"Color format note: {e}")
 
-    print(f"✅ All 4 Expiries & Top Ticker Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
+    print(f"✅ All 4 Expiries & PC-Fit Terminal Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
 
 if __name__ == "__main__":
     run_once()
