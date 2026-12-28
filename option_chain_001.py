@@ -14,15 +14,16 @@ NEXT_MONTHLY_TAB = "Next_2_Monthly"
 BACKUP_TAB_NAME = "Backup_History"
 PREV_DATA_TAB_NAME = "prevDay_Bacup"
 
-# જ્યાંથી ઓટોમેટિક ટોકન લાવવાનો છે તે ફાઇલની સાચી ID:
 TOKEN_SHEET_ID = "1kIKvEm7YGPdYwSH4aW6ozulQM0D1KwSjO9DNDz40jQY"
 TOKEN_TAB_NAME = "Config"
 TOKEN_CELL = "B1"
 
-
-
 INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
-START_RANGE = "C7"
+
+BASE_UPSTOX = "https:" + "//api." + "upstox." + "com/v2"
+URL_CONTRACT = BASE_UPSTOX + "/option/contract"
+URL_CHAIN = BASE_UPSTOX + "/option/chain"
+URL_QUOTE = BASE_UPSTOX + "/market-quote/quotes"
 
 p1 = "https:" + "//spreadsheets." + "google." + "com/feeds"
 p2 = "https:" + "//www." + "googleapis." + "com/auth/drive"
@@ -32,15 +33,11 @@ creds_dict = json.loads(os.environ.get("GCP_CREDENTIALS"))
 creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
 client = gspread.authorize(creds)
 spreadsheet = client.open(SHEET_NAME)
-# 1. "Upstox Token Login" ના "Config" ટેબના B1 માંથી નવો ટોકન લાવો
+
+# ફક્ત બેકગ્રાઉન્ડમાં ટોકન લાવવો (શીટના B1 માં લખવાનું બંધ કર્યું છે)
 token_spreadsheet = client.open_by_key(TOKEN_SHEET_ID)
 token_tab = token_spreadsheet.worksheet(TOKEN_TAB_NAME)
 ACCESS_TOKEN = token_tab.acell(TOKEN_CELL).value.strip()
-
-# 2. આ નવો ટોકન "Upstox_Option_Chain" ના "current expiry (001)" ટેબના B1 માં ઓટોમેટિક લખી દો (જેથી બીજી GitHub સ્ક્રિપ્ટ્સને પણ મળી રહે)
-main_sheet = spreadsheet.worksheet(TAB_NAME)
-if main_sheet.acell(TOKEN_CELL).value != ACCESS_TOKEN:
-    main_sheet.update_acell(TOKEN_CELL, ACCESS_TOKEN)
 
 def get_or_create_tab(tab_title, rows="120", cols="26"):
     try:
@@ -54,7 +51,6 @@ next_monthly_sheet = get_or_create_tab(NEXT_MONTHLY_TAB, rows="150", cols="26")
 backup_sheet = get_or_create_tab(BACKUP_TAB_NAME, rows="5000", cols="15")
 prev_data_sheet = get_or_create_tab(PREV_DATA_TAB_NAME, rows="200", cols="25")
 
-# તમારો બરાબર 20 કોલમનો ક્રમ (C થી V સુધી)
 COLUMNS = [
     'call_delta', 'call_vol Today', 'call_vol P.day', 'call_oi_chg', 'call_oi',
     'call_p.low', 'call_low', 'call_p.high', 'call_high', 'call_ltp',
@@ -70,6 +66,111 @@ PREV_HEADERS = [
     "c_today_vol", "c_today_high", "c_today_low", "c_today_last",
     "p_today_vol", "p_today_high", "p_today_low", "p_today_last"
 ]
+
+def get_nifty_future_key(headers, ist_now):
+    try:
+        resp = requests.get(
+            URL_CONTRACT,
+            params={"instrument_key": INSTRUMENT_KEY},
+            headers=headers,
+            timeout=10
+        )
+        if resp.status_code == 200:
+            contracts = resp.json().get("data", []) or []
+            today_str = ist_now.strftime("%Y-%m-%d")
+            futs = [
+                c for c in contracts
+                if c.get("instrument_type") == "FUT" and c.get("expiry", "") >= today_str
+            ]
+            if futs:
+                futs.sort(key=lambda x: x.get("expiry", ""))
+                return futs[0].get("instrument_key")
+    except Exception as e:
+        print(f"Future key error: {e}")
+    return None
+
+def update_top_indices_ticker(target_sheet, headers, ist_now):
+    fut_key = get_nifty_future_key(headers, ist_now)
+    items = [
+        ("NIFTY", "NSE_INDEX|Nifty 50", "A1:B1", "A2:B2", True),
+        ("Nifty Future", fut_key, "C1:D1", "C2:D2", True),
+        ("Nifty IT", "NSE_INDEX|Nifty IT", "E1:F1", "E2:F2", True),
+        ("Nifty Realty", "NSE_INDEX|Nifty Realty", "G1:H1", "G2:H2", True),
+        ("Nifty Bank", "NSE_INDEX|Nifty Bank", "I1:J1", "I2:J2", True),
+        ("Nifty Infra", "NSE_INDEX|Nifty Infra", "K1", "K2", False),
+        ("Nifty Energy", "NSE_INDEX|Nifty Energy", "L1", "L2", False),
+        ("Nifty Fin Service", "NSE_INDEX|Nifty Fin Service", "M1", "M2", False),
+        ("Nifty PSU Bank", "NSE_INDEX|Nifty PSU Bank", "N1", "N2", False),
+        ("Nifty PSE", "NSE_INDEX|Nifty PSE", "O1", "O2", False),
+        ("Nifty FMCG", "NSE_INDEX|Nifty FMCG", "P1", "P2", False),
+        ("Nifty Auto", "NSE_INDEX|Nifty Auto", "Q1", "Q2", False),
+        ("Nifty Pharma", "NSE_INDEX|Nifty Pharma", "R1", "R2", False),
+        ("Nifty Metal", "NSE_INDEX|Nifty Metal", "S1", "S2", False),
+        ("Nifty Media", "NSE_INDEX|Nifty Media", "T1", "T2", False),
+    ]
+    valid_keys = [k for _, k, _, _, _ in items if k]
+    quote_data = {}
+    if valid_keys:
+        try:
+            r = requests.get(
+                URL_QUOTE,
+                params={"instrument_key": ",".join(valid_keys)},
+                headers=headers,
+                timeout=12
+            )
+            if r.status_code == 200:
+                quote_data = r.json().get("data", {}) or {}
+        except Exception as e:
+            print(f"Ticker quote error: {e}")
+
+    header_bg = {"red": 0.89, "green": 0.93, "blue": 0.98}
+    green_txt = {"red": 0.05, "green": 0.55, "blue": 0.15}
+    red_txt = {"red": 0.80, "green": 0.08, "blue": 0.08}
+
+    updates = []
+    formats = [
+        {"range": "A1:T1", "format": {"backgroundColor": header_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE"}},
+        {"range": "A2:T2", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE", "wrapStrategy": "WRAP"}}
+    ]
+
+    for label, ikey, h_rng, v_rng, is_merged in items:
+        if is_merged:
+            try:
+                target_sheet.merge_cells(h_rng)
+                target_sheet.merge_cells(v_rng)
+            except Exception:
+                pass
+        top_left_h = h_rng.split(":")[0]
+        top_left_v = v_rng.split(":")[0]
+        updates.append({"range": top_left_h, "values": [[label]]})
+
+        info = None
+        if ikey:
+            colon_key = ikey.replace("|", ":")
+            info = quote_data.get(colon_key) or quote_data.get(ikey)
+            if not info:
+                for v in quote_data.values():
+                    if v.get("instrument_token") == ikey:
+                        info = v
+                        break
+
+        ltp, chg, pct = 0.0, 0.0, 0.0
+        if info:
+            ltp = float(info.get("last_price", 0) or 0)
+            prev = float((info.get("ohlc", {}) or {}).get("close", 0) or info.get("close_price", 0) or 0)
+            chg = float(info.get("net_change", 0) or 0)
+            if chg == 0 and ltp > 0 and prev > 0:
+                chg = ltp - prev
+            if prev > 0:
+                pct = (chg / prev) * 100.0
+
+        cell_text = f"{ltp:.2f}\n{chg:.2f} ({pct:.2f}%)"
+        updates.append({"range": top_left_v, "values": [[cell_text]]})
+        txt_color = green_txt if chg >= 0 else red_txt
+        formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "foregroundColor": txt_color}}})
+
+    target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
+    target_sheet.batch_format(formats)
 def load_prev_store():
     vals = prev_data_sheet.get_all_values()
     store = {}
@@ -112,10 +213,11 @@ def save_prev_store(store):
             d["p_today_vol"], d["p_today_high"], d["p_today_low"], d["p_today_last"]
         ])
     prev_data_sheet.clear()
-    prev_data_sheet.update("C7", rows, value_input_option="USER_ENTERED")
+    prev_data_sheet.update(range_name="C7", values=rows, value_input_option="USER_ENTERED")
     prev_data_sheet.batch_format([
         {"range": "C7:U7", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
     ])
+
 def calculate_max_pain(df):
     if df.empty:
         return 0
@@ -167,12 +269,6 @@ def ensure_backup_top_layout():
     if total_rows > 2700:
         backup_sheet.delete_rows(2701, total_rows)
 
-
-BASE_UPSTOX = "https:" + "//api." + "upstox." + "com/v2"
-URL_CONTRACT = BASE_UPSTOX + "/option/contract"
-URL_CHAIN = BASE_UPSTOX + "/option/chain"
-URL_QUOTE = BASE_UPSTOX + "/market-quote/quotes"
-
 def get_all_expiries(headers, ist_now):
     try:
         resp = requests.get(
@@ -186,7 +282,7 @@ def get_all_expiries(headers, ist_now):
             today_str = ist_now.strftime("%Y-%m-%d")
             expiries = sorted(list(set(
                 c.get("expiry") for c in contracts
-                if c.get("expiry") and c.get("expiry") >= today_str
+                if c.get("expiry") and c.get("expiry") >= today_str and c.get("instrument_type") in ("CE", "PE")
             )))
             if not expiries:
                 return None, []
@@ -202,7 +298,7 @@ def get_all_expiries(headers, ist_now):
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
-def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_top=False):
+def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_rows=0):
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code} for {expiry_date}")
@@ -324,7 +420,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     r23 = 23 + offset
     r28 = 28 + offset
 
-    target_sheet.batch_clear([f"A{r7}:W{r28 + 2}"])
+    target_sheet.batch_clear([f"A{r1}:W{r28 + 3}"])
 
     now_str = ist_now.strftime("%I:%M:%S %p")
     change_str = f"{net_change:+.2f}"
@@ -347,7 +443,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     try:
         target_sheet.merge_cells(f"L{r4}:N{r4}")
-    except:
+    except Exception:
         pass
 
     updates = [
@@ -391,7 +487,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     today_bg = green_bg if is_today_bullish else red_bg
 
     formats = [
-        {"range": f"A{r7}:V{r28 + 2}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}}},
+        {"range": f"A{r1}:V{r28 + 3}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False}}},
         {"range": f"E{r2}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "RIGHT"}},
         {"range": f"F{r2}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"C{r3}", "format": {"backgroundColor": red_bg, "textFormat": {"bold": True}}},
@@ -443,9 +539,9 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     target_sheet.batch_format(formats)
 
-    if freeze_top:
+    if freeze_rows > 0:
         try:
-            target_sheet.freeze(rows=7)
+            target_sheet.freeze(rows=freeze_rows)
         except Exception as e:
             print(f"Freeze note: {e}")
 
@@ -466,18 +562,20 @@ def run_once():
         print("⏸️ Market closed. Skipping update.")
         return
 
-
     token = ACCESS_TOKEN
     if not token:
-        print("❌ B1 માં access_token નથી.")
+        print("❌ Config B1 માં access_token નથી.")
         return
 
     headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
 
     weekly_exp, monthly_list = get_all_expiries(headers, ist_now)
     if not weekly_exp:
-        print("❌ Expiry date મળી નથી (નવો Access Token B1 માં નાખો).")
+        print("❌ Expiry date મળી નથી (નવો Access Token Config B1 માં નાખો).")
         return
+
+    # 1. ઉપરની 2 રોમાં બધા Indices / Sector Ticker અપડેટ કરો
+    update_top_indices_ticker(sheet, headers, ist_now)
 
     spot, net_change = 0.0, 0.0
     try:
@@ -494,26 +592,25 @@ def run_once():
 
     prev_store = load_prev_store()
 
-    # 1. Weekly Sheet Update (current expiry (001))
-    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=0, freeze_top=True)
+    # 2. Weekly Sheet Update (Row 4 થી શરૂ થશે: offset=3, freeze_rows=10)
+    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=3, freeze_rows=10)
     if not w_res:
         return
 
-    # 2. Current Monthly Sheet Update
+    # 3. Current Monthly Sheet Update
     if len(monthly_list) >= 1:
-        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY", freeze_top=True)
+        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY", freeze_rows=7)
 
-    # 3. Next Month & 2nd Next Month
+    # 4. Next Month & 2nd Next Month
     if len(monthly_list) >= 2:
         m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, prev_store, offset=0, title_label=m1_name, freeze_top=False)
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, prev_store, offset=0, title_label=m1_name, freeze_rows=0)
     if len(monthly_list) >= 3:
         m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=30, title_label=m2_name, freeze_top=False)
+        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=30, title_label=m2_name, freeze_rows=0)
 
     save_prev_store(prev_store)
-
-    # 4. Backup History Update
+    # 5. Backup History Update
     date_str = ist_now.strftime("%Y-%m-%d")
     now_str = ist_now.strftime("%I:%M:%S %p")
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
@@ -564,7 +661,7 @@ def run_once():
     except Exception as e:
         print(f"Color format note: {e}")
 
-    print(f"✅ All 4 Expiries Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
+    print(f"✅ All 4 Expiries & Top Ticker Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
 
 if __name__ == "__main__":
     run_once()
