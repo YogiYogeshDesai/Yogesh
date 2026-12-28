@@ -163,6 +163,11 @@ def ensure_backup_top_layout():
         {"range": "A4:N4", "format": {"backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
     ])
 
+    total_rows = len(backup_sheet.col_values(1))
+    if total_rows > 2700:
+        backup_sheet.delete_rows(2701, total_rows)
+
+
 BASE_UPSTOX = "https:" + "//api." + "upstox." + "com/v2"
 URL_CONTRACT = BASE_UPSTOX + "/option/contract"
 URL_CHAIN = BASE_UPSTOX + "/option/chain"
