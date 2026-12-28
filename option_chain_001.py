@@ -39,7 +39,7 @@ token_spreadsheet = client.open_by_key(TOKEN_SHEET_ID)
 token_tab = token_spreadsheet.worksheet(TOKEN_TAB_NAME)
 ACCESS_TOKEN = token_tab.acell(TOKEN_CELL).value.strip()
 
-def get_or_create_tab(tab_title, rows="120", cols="24"):
+def get_or_create_tab(tab_title, rows="60", cols="22"):
     try:
         return spreadsheet.worksheet(tab_title)
     except gspread.exceptions.WorksheetNotFound:
@@ -133,7 +133,7 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
             "range": "A1:T1",
             "format": {
                 "backgroundColor": header_bg,
-                "textFormat": {"bold": True, "fontSize": 9, "foregroundColor": {"red": 0.12, "green": 0.16, "blue": 0.24}},
+                "textFormat": {"bold": True, "fontSize": 8.5, "foregroundColor": {"red": 0.12, "green": 0.16, "blue": 0.24}},
                 "horizontalAlignment": "CENTER",
                 "verticalAlignment": "MIDDLE",
                 "borders": {"top": border_style, "bottom": border_style, "left": border_style, "right": border_style}
@@ -185,18 +185,27 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         cell_text = f"{ltp:,.2f}\n{chg:+.2f} ({pct:+.2f}%)"
         updates.append({"range": top_left_v, "values": [[cell_text]]})
         txt_color = green_txt if chg >= 0 else red_txt
-        formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "fontSize": 9, "foregroundColor": txt_color}}})
+        formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "fontSize": 8.5, "foregroundColor": txt_color}}})
 
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
-    # A થી T (20 કોલમ) ની કુલ પહોળાઈ ~1240px રાખી છે જેથી 100% PC સ્ક્રીન પર આખું ટેબલ સ્ક્રોલ વગર દેખાય
+    try:
+        meta = spreadsheet.fetch_sheet_metadata({"fields": "sheets(properties(sheetId,title),data(columnMetadata(pixelSize)))"})
+        for s in meta.get("sheets", []):
+            if s.get("properties", {}).get("sheetId") == target_sheet.id:
+                cols = s.get("data", [{}])[0].get("columnMetadata", [])
+                if cols and cols[0].get("pixelSize") == 48:
+                    return
+    except Exception:
+        pass
+
     col_widths = [
-        48, 68, 64, 68, 72,   # A-E: Delta, Vol, P.Vol, OI Chg, OI
-        58, 56, 58, 56, 58,   # F-J: P.Low, Low, P.High, High, LTP
-        62,                   # K: STRIKE
-        58, 56, 58, 56, 58,   # L-P: Put LTP, High, P.High, Low, P.Low
-        72, 68, 64, 48        # Q-T: Put OI, OI Chg, P.Vol, Delta
+        48, 68, 64, 68, 72,
+        58, 56, 58, 56, 58,
+        62,
+        58, 56, 58, 56, 58,
+        72, 68, 64, 48
     ]
     requests_body = []
     for idx, w in enumerate(col_widths):
@@ -353,7 +362,6 @@ def get_all_expiries(headers, ist_now):
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
-
 def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_rows=0):
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
@@ -461,7 +469,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             round(p_ltp, 2), round(float(rec["p_today_high"]), 2), round(float(rec["p_prev_high"]), 2), round(float(rec["p_today_low"]), 2), round(float(rec["p_prev_low"]), 2),
             int(p_oi), int(p_oi_chg), int(rec["p_prev_vol"]), round(float(pg.get('delta', 0) or 0), 2)
         ])
-        df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('STRIKE').reset_index(drop=True)
+    df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('STRIKE').reset_index(drop=True)
     max_pain_val = calculate_max_pain(df)
 
     r1 = 1 + offset
@@ -478,7 +486,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     now_str = ist_now.strftime("%I:%M:%S %p")
     pct_chg = (net_change / (final_spot - net_change) * 100) if (final_spot - net_change) > 0 else 0
-    # આગળ ' મૂકવાથી Google Sheets માં #ERROR! નહીં આવે
     change_str = f"'{net_change:+.2f} ({pct_chg:+.2f}%)"
 
     near_df = df.iloc[5:16] if len(df) >= 16 else df
@@ -510,7 +517,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             pass
 
     updates = [
-        # Left Card (A-E)
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
         {"range": f"A{r2}", "values": [["Spot Price"]]},
@@ -519,8 +525,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"C{r3}", "values": [[change_str]]},
         {"range": f"A{r4}", "values": [["Max Pain"]]},
         {"range": f"C{r4}", "values": [[max_pain_val]]},
-
-        # Center Card (G-N)
         {"range": f"G{r1}", "values": [[f'=IF(M{r4}>I{r4}, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
         {"range": f"G{r3}", "values": [["PCR"]]},
         {"range": f"I{r3}", "values": [[f"=IFERROR(ROUND(M{r4}/I{r4}, 2), 0)"]]},
@@ -528,8 +532,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"I{r4}", "values": [[f"=SUM(E{r12}:E{r22})"]]},
         {"range": f"K{r4}", "values": [["Put Writing"]]},
         {"range": f"M{r4}", "values": [[f"=SUM(Q{r12}:Q{r22})"]]},
-
-        # Right Card (P-T)
         {"range": f"P{r1}", "values": [["Last Update"]]},
         {"range": f"R{r1}", "values": [[now_str]]},
         {"range": f"P{r2}", "values": [["Today OI Chg"]]},
@@ -538,15 +540,9 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"R{r3}", "values": [[today_trend_text]]},
         {"range": f"P{r4}", "values": [["Total OI"]]},
         {"range": f"R{r4}", "values": [[f"C: {total_call_oi:,} | P: {total_put_oi:,}"]]},
-
-        # Option Chain Table
         {"range": f"A{r6}", "values": [COLUMNS] + df.values.tolist()}
     ]
-     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
-
-    card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
-    navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
-
+    target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
     navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
     strike_bg = {"red": 0.93, "green": 0.95, "blue": 0.98}
@@ -580,20 +576,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"R{r1}:T{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg, "horizontalAlignment": "CENTER"}},
         {"range": f"A{r6}:T{r6}", "format": {"backgroundColor": navy_bg, "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}}, "horizontalAlignment": "CENTER"}},
-        {"range": f"A{r7}:T{r27}", "format": {"horizontalAlignment": "RIGHT", "borders": {"bottom": thin_b}}},
-        {"range": f"A{r7}:A{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
-        {"range": f"T{r7}:T{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
-        {"range": f"B{r7}:E{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
-        {"range": f"Q{r7}:S{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
-        {"range": f"F{r7}:J{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
-        {"range": f"L{r7}:P{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
-        {"range": f"K{r7}:K{r27}", "format": {"backgroundColor": strike_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0"}}}
-    ]
-
-        # Dark Navy Table Header (Row r6)
-        {"range": f"A{r6}:T{r6}", "format": {"backgroundColor": navy_bg, "textFormat": {"bold": True, "fontSize": 9, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}}, "horizontalAlignment": "CENTER"}},
-
-        # Table Data Alignment & Comma Formatting
         {"range": f"A{r7}:T{r27}", "format": {"horizontalAlignment": "RIGHT", "borders": {"bottom": thin_b}}},
         {"range": f"A{r7}:A{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
         {"range": f"T{r7}:T{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
@@ -675,7 +657,6 @@ def run_once():
         print("❌ Expiry date મળી નથી (નવો Access Token Config B1 માં નાખો).")
         return
 
-    # 1. Top Ticker + PC Screen Auto-Fit Layout
     update_top_indices_ticker(sheet, headers, ist_now)
     apply_pc_screen_layout(sheet, has_top_ticker=True)
 
@@ -694,17 +675,14 @@ def run_once():
 
     prev_store = load_prev_store()
 
-    # 2. Weekly Sheet Update (Row 4 થી શરૂ થશે: offset=3, freeze_rows=9)
     w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=3, freeze_rows=9)
     if not w_res:
         return
 
-    # 3. Current Monthly Sheet Update
     if len(monthly_list) >= 1:
         apply_pc_screen_layout(monthly_sheet, has_top_ticker=False)
         fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY", freeze_rows=6)
 
-    # 4. Next Month & 2nd Next Month
     if len(monthly_list) >= 2:
         apply_pc_screen_layout(next_monthly_sheet, has_top_ticker=False)
         m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
@@ -714,7 +692,7 @@ def run_once():
         fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=29, title_label=m2_name, freeze_rows=0)
 
     save_prev_store(prev_store)
-    # 5. Backup History Update
+
     date_str = ist_now.strftime("%Y-%m-%d")
     now_str = ist_now.strftime("%I:%M:%S %p")
     red_bg = {"red": 0.96, "green": 0.80, "blue": 0.80}
