@@ -542,9 +542,12 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         # Option Chain Table
         {"range": f"A{r6}", "values": [COLUMNS] + df.values.tolist()}
     ]
-    target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
+     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
 
-     card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
+    card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
+    navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
+
+    card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
     navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
     strike_bg = {"red": 0.93, "green": 0.95, "blue": 0.98}
     zebra_bg = {"red": 0.98, "green": 0.99, "blue": 1.0}
