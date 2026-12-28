@@ -456,7 +456,7 @@ def run_once():
     print("🚀 Script started...")
     ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
     mins = ist_now.hour * 60 + ist_now.minute
-    if ist_now.weekday() >= 5 or mins < 540 or mins > 945:
+    if ist_now.weekday() >= 5 or mins < 540 or mins > 950:
         print("⏸️ Market closed. Skipping update.")
         return
 
