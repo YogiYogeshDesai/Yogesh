@@ -133,7 +133,7 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
             "range": "A1:T1",
             "format": {
                 "backgroundColor": header_bg,
-                "textFormat": {"bold": True, "fontSize": 8.5, "foregroundColor": {"red": 0.12, "green": 0.16, "blue": 0.24}},
+                "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 0.12, "green": 0.16, "blue": 0.24}},
                 "horizontalAlignment": "CENTER",
                 "verticalAlignment": "MIDDLE",
                 "borders": {"top": border_style, "bottom": border_style, "left": border_style, "right": border_style}
@@ -185,7 +185,7 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         cell_text = f"{ltp:,.2f}\n{chg:+.2f} ({pct:+.2f}%)"
         updates.append({"range": top_left_v, "values": [[cell_text]]})
         txt_color = green_txt if chg >= 0 else red_txt
-        formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "fontSize": 8.5, "foregroundColor": txt_color}}})
+        formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "fontSize": 8, "foregroundColor": txt_color}}})
 
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
@@ -559,7 +559,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     today_bg = green_bg if is_today_bullish else red_bg
 
     formats = [
-        {"range": f"A{r1}:T{r27 + 1}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False, "fontSize": 8.5}, "verticalAlignment": "MIDDLE"}},
+        {"range": f"A{r1}:T{r27 + 1}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False, "fontSize": 8}, "verticalAlignment": "MIDDLE"}},
         {"range": f"A{r1}:E{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
         {"range": f"G{r1}:N{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
         {"range": f"P{r1}:T{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
@@ -569,7 +569,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"C{r2}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
         {"range": f"C{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}}},
         {"range": f"C{r4}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}}},
-        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 9.5}, "horizontalAlignment": "CENTER"}},
+        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 9}, "horizontalAlignment": "CENTER"}},
         {"range": f"G{r3}:N{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"I{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
         {"range": f"M{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
