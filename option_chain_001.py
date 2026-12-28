@@ -1,4 +1,5 @@
 import os
+import time
 import json
 import requests
 import pandas as pd
@@ -189,43 +190,38 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
-    # A થી T (20 કોલમ) ની પહોળાઈ એવી સેટ કરી છે કે 100% PC સ્ક્રીન પર આખું ટેબલ સ્ક્રોલ વગર દેખાય
+    try:
+        meta = spreadsheet.fetch_sheet_metadata({"fields": "sheets(properties(sheetId,title),data(columnMetadata(pixelSize)))"})
+        for s in meta.get("sheets", []):
+            if s.get("properties", {}).get("sheetId") == target_sheet.id:
+                cols = s.get("data", [{}])[0].get("columnMetadata", [])
+                if cols and cols[0].get("pixelSize") == 62:
+                    return
+    except Exception:
+        pass
+
     col_widths = [
-        62, 82, 78, 82, 84,   # A-E: Delta, Vol, P.Vol, OI Chg, OI
-        70, 68, 70, 68, 68,   # F-J: P.Low, Low, P.High, High, LTP
-        74,                   # K: STRIKE
-        68, 68, 70, 68, 70,   # L-P: Put LTP, High, P.High, Low, P.Low
-        84, 82, 78, 62        # Q-T: Put OI, OI Chg, P.Vol, Delta
+        62, 82, 78, 82, 84,
+        70, 68, 70, 68, 68,
+        74,
+        68, 68, 70, 68, 70,
+        84, 82, 78, 62
     ]
     requests_body = []
     for idx, w in enumerate(col_widths):
         requests_body.append({
             "updateDimensionProperties": {
-                "range": {
-                    "sheetId": target_sheet.id,
-                    "dimension": "COLUMNS",
-                    "startIndex": idx,
-                    "endIndex": idx + 1
-                },
+                "range": {"sheetId": target_sheet.id, "dimension": "COLUMNS", "startIndex": idx, "endIndex": idx + 1},
                 "properties": {"pixelSize": w},
                 "fields": "pixelSize"
             }
         })
 
-    if has_top_ticker:
-        row_heights = [(0, 1, 24), (1, 2, 36), (2, 3, 10), (3, 7, 23), (7, 8, 10), (8, 9, 28), (9, 32, 21)]
-    else:
-        row_heights = [(0, 4, 23), (4, 5, 10), (5, 6, 28), (6, 29, 21)]
-
+    row_heights = [(0, 1, 24), (1, 2, 36), (2, 3, 10), (3, 7, 23), (7, 8, 10), (8, 9, 28), (9, 32, 21)] if has_top_ticker else [(0, 4, 23), (4, 5, 10), (5, 6, 28), (6, 29, 21)]
     for start_r, end_r, h in row_heights:
         requests_body.append({
             "updateDimensionProperties": {
-                "range": {
-                    "sheetId": target_sheet.id,
-                    "dimension": "ROWS",
-                    "startIndex": start_r,
-                    "endIndex": end_r
-                },
+                "range": {"sheetId": target_sheet.id, "dimension": "ROWS", "startIndex": start_r, "endIndex": end_r},
                 "properties": {"pixelSize": h},
                 "fields": "pixelSize"
             }
@@ -233,6 +229,7 @@ def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
 
     try:
         spreadsheet.batch_update({"requests": requests_body})
+        time.sleep(2)
     except Exception as e:
         print(f"Dimension note: {e}")
 
