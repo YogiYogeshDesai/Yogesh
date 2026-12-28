@@ -190,22 +190,13 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
-    try:
-        meta = spreadsheet.fetch_sheet_metadata({"fields": "sheets(properties(sheetId,title),data(columnMetadata(pixelSize)))"})
-        for s in meta.get("sheets", []):
-            if s.get("properties", {}).get("sheetId") == target_sheet.id:
-                cols = s.get("data", [{}])[0].get("columnMetadata", [])
-                if cols and cols[0].get("pixelSize") == 62:
-                    return
-    except Exception:
-        pass
-
+    # A થી T (20 કોલમ) ની કુલ પહોળાઈ ~1240px રાખી છે જેથી 100% PC સ્ક્રીન પર આખું ટેબલ સ્ક્રોલ વગર દેખાય
     col_widths = [
-        62, 82, 78, 82, 84,
-        70, 68, 70, 68, 68,
-        74,
-        68, 68, 70, 68, 70,
-        84, 82, 78, 62
+        48, 68, 64, 68, 72,   # A-E: Delta, Vol, P.Vol, OI Chg, OI
+        58, 56, 58, 56, 58,   # F-J: P.Low, Low, P.High, High, LTP
+        62,                   # K: STRIKE
+        58, 56, 58, 56, 58,   # L-P: Put LTP, High, P.High, Low, P.Low
+        72, 68, 64, 48        # Q-T: Put OI, OI Chg, P.Vol, Delta
     ]
     requests_body = []
     for idx, w in enumerate(col_widths):
@@ -217,7 +208,11 @@ def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
             }
         })
 
-    row_heights = [(0, 1, 24), (1, 2, 36), (2, 3, 10), (3, 7, 23), (7, 8, 10), (8, 9, 28), (9, 32, 21)] if has_top_ticker else [(0, 4, 23), (4, 5, 10), (5, 6, 28), (6, 29, 21)]
+    if has_top_ticker:
+        row_heights = [(0, 1, 20), (1, 2, 32), (2, 3, 6), (3, 7, 20), (7, 8, 6), (8, 9, 24), (9, 32, 19)]
+    else:
+        row_heights = [(0, 4, 20), (4, 5, 6), (5, 6, 24), (6, 29, 19)]
+
     for start_r, end_r, h in row_heights:
         requests_body.append({
             "updateDimensionProperties": {
@@ -229,7 +224,7 @@ def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
 
     try:
         spreadsheet.batch_update({"requests": requests_body})
-        time.sleep(2)
+        time.sleep(1)
     except Exception as e:
         print(f"Dimension note: {e}")
 
@@ -466,7 +461,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             round(p_ltp, 2), round(float(rec["p_today_high"]), 2), round(float(rec["p_prev_high"]), 2), round(float(rec["p_today_low"]), 2), round(float(rec["p_prev_low"]), 2),
             int(p_oi), int(p_oi_chg), int(rec["p_prev_vol"]), round(float(pg.get('delta', 0) or 0), 2)
         ])
-    df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('STRIKE').reset_index(drop=True)
+        df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('STRIKE').reset_index(drop=True)
     max_pain_val = calculate_max_pain(df)
 
     r1 = 1 + offset
@@ -483,7 +478,8 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     now_str = ist_now.strftime("%I:%M:%S %p")
     pct_chg = (net_change / (final_spot - net_change) * 100) if (final_spot - net_change) > 0 else 0
-    change_str = f"{net_change:+.2f} ({pct_chg:+.2f}%)"
+    # આગળ ' મૂકવાથી Google Sheets માં #ERROR! નહીં આવે
+    change_str = f"'{net_change:+.2f} ({pct_chg:+.2f}%)"
 
     near_df = df.iloc[5:16] if len(df) >= 16 else df
     near_call_oi = int(near_df['Call OI'].sum())
@@ -501,14 +497,20 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
 
-    for m_rng in [f"C{r1}:E{r1}", f"C{r2}:E{r2}", f"C{r3}:E{r3}", f"C{r4}:E{r4}", f"G{r1}:N{r1}", f"R{r1}:T{r1}", f"R{r2}:T{r2}", f"R{r3}:T{r3}", f"R{r4}:T{r4}"]:
+    for m_rng in [
+        f"A{r1}:B{r1}", f"A{r2}:B{r2}", f"A{r3}:B{r3}", f"A{r4}:B{r4}",
+        f"C{r1}:E{r1}", f"C{r2}:E{r2}", f"C{r3}:E{r3}", f"C{r4}:E{r4}",
+        f"G{r1}:N{r1}",
+        f"P{r1}:Q{r1}", f"P{r2}:Q{r2}", f"P{r3}:Q{r3}", f"P{r4}:Q{r4}",
+        f"R{r1}:T{r1}", f"R{r2}:T{r2}", f"R{r3}:T{r3}", f"R{r4}:T{r4}"
+    ]:
         try:
             target_sheet.merge_cells(m_rng)
         except Exception:
             pass
 
     updates = [
-        # Left Card (A-E): Expiry, Spot, Change, Max Pain
+        # Left Card (A-E)
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
         {"range": f"A{r2}", "values": [["Spot Price"]]},
@@ -518,7 +520,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"A{r4}", "values": [["Max Pain"]]},
         {"range": f"C{r4}", "values": [[max_pain_val]]},
 
-        # Center Card (G-N): Sentiment Banner, PCR, Call/Put Writing
+        # Center Card (G-N)
         {"range": f"G{r1}", "values": [[f'=IF(M{r4}>I{r4}, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
         {"range": f"G{r3}", "values": [["PCR"]]},
         {"range": f"I{r3}", "values": [[f"=IFERROR(ROUND(M{r4}/I{r4}, 2), 0)"]]},
@@ -527,22 +529,22 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"K{r4}", "values": [["Put Writing"]]},
         {"range": f"M{r4}", "values": [[f"=SUM(Q{r12}:Q{r22})"]]},
 
-        # Right Card (P-T): Last Update, Today OI Chg, Trend, Total OI
+        # Right Card (P-T)
         {"range": f"P{r1}", "values": [["Last Update"]]},
         {"range": f"R{r1}", "values": [[now_str]]},
         {"range": f"P{r2}", "values": [["Today OI Chg"]]},
-        {"range": f"R{r2}", "values": [[f"Call: {today_call_chg:+,}  |  Put: {today_put_chg:+,}"]]},
+        {"range": f"R{r2}", "values": [[f"C: {today_call_chg:+,} | P: {today_put_chg:+,}"]]},
         {"range": f"P{r3}", "values": [["Today Trend"]]},
         {"range": f"R{r3}", "values": [[today_trend_text]]},
         {"range": f"P{r4}", "values": [["Total OI"]]},
-        {"range": f"R{r4}", "values": [[f"Call: {total_call_oi:,}  |  Put: {total_put_oi:,}"]]},
+        {"range": f"R{r4}", "values": [[f"C: {total_call_oi:,} | P: {total_put_oi:,}"]]},
 
-        # Main Option Chain Table (Row r6 = Header, Row r7:r27 = 21 Strikes)
+        # Option Chain Table
         {"range": f"A{r6}", "values": [COLUMNS] + df.values.tolist()}
     ]
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
 
-    card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
+     card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
     navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
     strike_bg = {"red": 0.93, "green": 0.95, "blue": 0.98}
     zebra_bg = {"red": 0.98, "green": 0.99, "blue": 1.0}
@@ -558,23 +560,32 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     today_bg = green_bg if is_today_bullish else red_bg
 
     formats = [
-        {"range": f"A{r1}:T{r27 + 1}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False, "fontSize": 9}, "verticalAlignment": "MIDDLE"}},
-        # 3 Summary Cards Styling
+        {"range": f"A{r1}:T{r27 + 1}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False, "fontSize": 8.5}, "verticalAlignment": "MIDDLE"}},
         {"range": f"A{r1}:E{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
         {"range": f"G{r1}:N{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
         {"range": f"P{r1}:T{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
-        {"range": f"A{r1}:B{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}}},
-        {"range": f"P{r1}:Q{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}}},
+        {"range": f"A{r1}:B{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}, "horizontalAlignment": "LEFT"}},
+        {"range": f"P{r1}:Q{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}, "horizontalAlignment": "LEFT"}},
         {"range": f"C{r1}:E{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"C{r2}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
         {"range": f"C{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}}},
         {"range": f"C{r4}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}}},
-        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 10}, "horizontalAlignment": "CENTER"}},
+        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 9.5}, "horizontalAlignment": "CENTER"}},
         {"range": f"G{r3}:N{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"I{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
         {"range": f"M{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
-        {"range": f"R{r1}:T{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "LEFT"}},
+        {"range": f"R{r1}:T{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg, "horizontalAlignment": "CENTER"}},
+        {"range": f"A{r6}:T{r6}", "format": {"backgroundColor": navy_bg, "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}}, "horizontalAlignment": "CENTER"}},
+        {"range": f"A{r7}:T{r27}", "format": {"horizontalAlignment": "RIGHT", "borders": {"bottom": thin_b}}},
+        {"range": f"A{r7}:A{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
+        {"range": f"T{r7}:T{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
+        {"range": f"B{r7}:E{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
+        {"range": f"Q{r7}:S{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
+        {"range": f"F{r7}:J{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
+        {"range": f"L{r7}:P{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
+        {"range": f"K{r7}:K{r27}", "format": {"backgroundColor": strike_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0"}}}
+    ]
 
         # Dark Navy Table Header (Row r6)
         {"range": f"A{r6}:T{r6}", "format": {"backgroundColor": navy_bg, "textFormat": {"bold": True, "fontSize": 9, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}}, "horizontalAlignment": "CENTER"}},
