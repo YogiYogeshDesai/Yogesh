@@ -631,8 +631,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     updates = [
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
-
-        {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
         {"range": f"A{r2}", "values": [["Spot Price"]]},
         {"range": f"C{r2}", "values": [[round(float(final_spot), 2)]]},
