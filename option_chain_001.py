@@ -68,27 +68,33 @@ PREV_HEADERS = [
     "p_today_vol", "p_today_high", "p_today_low", "p_today_last"
 ]
 
+CACHED_NIFTY_FUT_KEY = None
+
 def get_nifty_future_key(headers, ist_now):
+    global CACHED_NIFTY_FUT_KEY
+    if CACHED_NIFTY_FUT_KEY:
+        return CACHED_NIFTY_FUT_KEY
     try:
-        resp = requests.get(
-            URL_CONTRACT,
-            params={"instrument_key": "NSE_FO|NIFTY"},
-            headers=headers,
-            timeout=10
-        )
-        if resp.status_code == 200:
-            contracts = resp.json().get("data", []) or []
-            today_str = ist_now.strftime("%Y-%m-%d")
+        inst_url = "https:" + "//assets." + "upstox." + "com/market-quote/instruments/exchange/NSE.json.gz"
+        r = requests.get(inst_url, timeout=15)
+        if r.status_code == 200:
+            data = json.loads(gzip.decompress(r.content).decode("utf-8"))
+            today_ms = int(ist_now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
             futs = [
-                c for c in contracts
-                if c.get("instrument_type") == "FUT" and c.get("expiry", "") >= today_str
+                d for d in data
+                if d.get("segment") == "NSE_FO"
+                and d.get("instrument_type") == "FUT"
+                and d.get("name") == "NIFTY"
+                and int(d.get("expiry", 0) or 0) >= today_ms
             ]
             if futs:
-                futs.sort(key=lambda x: x.get("expiry", ""))
-                return futs[0].get("instrument_key")
+                futs.sort(key=lambda x: int(x.get("expiry", 0)))
+                CACHED_NIFTY_FUT_KEY = futs[0].get("instrument_key")
+                return CACHED_NIFTY_FUT_KEY
     except Exception as e:
-        print(f"Future key note: {e}")
+        print(f"Future key fetch note: {e}")
     return None
+
 def get_nifty_future_atp(headers, ist_now):
     fut_key = get_nifty_future_key(headers, ist_now)
     if not fut_key:
@@ -108,6 +114,9 @@ def get_nifty_future_atp(headers, ist_now):
             if info:
                 fut_ltp = float(info.get("last_price", 0) or 0)
                 fut_atp = float(info.get("average_price", 0) or 0)
+                # જો સવારે 9:15 પહેલા average_price 0 હોય, તો close price બતાવો
+                if fut_atp == 0:
+                    fut_atp = float((info.get("ohlc", {}) or {}).get("close", 0) or fut_ltp)
                 return fut_ltp, fut_atp
     except Exception as e:
         print(f"Future ATP note: {e}")
