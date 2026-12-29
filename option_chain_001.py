@@ -1,6 +1,7 @@
 import os
 import time
 import json
+import gzip
 import requests
 import pandas as pd
 import gspread
