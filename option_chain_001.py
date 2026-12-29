@@ -603,33 +603,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     #         pass
 
     updates = [
-        try:
-        merge_ranges = [
-            (r4 - 1, r4, 6, 8),    # G7:H7 (Call Writing Label)
-            (r4 - 1, r4, 8, 10),   # I7:J7 (Call Writing Value)
-            (r4 - 1, r4, 10, 12),  # K7:L7 (Put Writing Label)
-            (r4 - 1, r4, 12, 14)   # M7:N7 (Put Writing Value)
-        ]
-        merge_reqs = [
-            {
-                "mergeCells": {
-                    "range": {
-                        "sheetId": target_sheet.id,
-                        "startRowIndex": sr,
-                        "endRowIndex": er,
-                        "startColumnIndex": sc,
-                        "endColumnIndex": ec
-                    },
-                    "mergeType": "MERGE_ALL"
-                }
-            }
-            for sr, er, sc, ec in merge_ranges
-        ]
-        spreadsheet.batch_update({"requests": merge_reqs})
-    except Exception:
-        pass
-
-    updates = [
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
         {"range": f"A{r2}", "values": [["Spot Price"]]},
@@ -656,6 +629,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"A{r6}", "values": [COLUMNS] + df.values.tolist()}
     ]
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
+
     card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
     navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
     strike_bg = {"red": 0.93, "green": 0.95, "blue": 0.98}
