@@ -603,6 +603,35 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     #         pass
 
     updates = [
+        try:
+        merge_ranges = [
+            (r4 - 1, r4, 6, 8),    # G7:H7 (Call Writing Label)
+            (r4 - 1, r4, 8, 10),   # I7:J7 (Call Writing Value)
+            (r4 - 1, r4, 10, 12),  # K7:L7 (Put Writing Label)
+            (r4 - 1, r4, 12, 14)   # M7:N7 (Put Writing Value)
+        ]
+        merge_reqs = [
+            {
+                "mergeCells": {
+                    "range": {
+                        "sheetId": target_sheet.id,
+                        "startRowIndex": sr,
+                        "endRowIndex": er,
+                        "startColumnIndex": sc,
+                        "endColumnIndex": ec
+                    },
+                    "mergeType": "MERGE_ALL"
+                }
+            }
+            for sr, er, sc, ec in merge_ranges
+        ]
+        spreadsheet.batch_update({"requests": merge_reqs})
+    except Exception:
+        pass
+
+    updates = [
+        {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
+
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
         {"range": f"A{r2}", "values": [["Spot Price"]]},
@@ -657,8 +686,8 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"C{r4}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}}},
         {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 9}, "horizontalAlignment": "CENTER"}},
         {"range": f"G{r3}:N{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"I{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
-        {"range": f"M{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
+        {"range": f"I{r4}:J{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
+        {"range": f"M{r4}:N{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
         {"range": f"R{r1}:T{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg, "horizontalAlignment": "CENTER"}},
         {"range": f"A{r6}:T{r6}", "format": {"backgroundColor": navy_bg, "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}}, "horizontalAlignment": "CENTER"}},
