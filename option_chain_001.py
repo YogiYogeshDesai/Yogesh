@@ -88,6 +88,28 @@ def get_nifty_future_key(headers, ist_now):
     except Exception as e:
         print(f"Future key note: {e}")
     return None
+def fetch_prev_day_ohlcv(instrument_key, headers, ist_now):
+    if not instrument_key:
+        return 0, 0.0, 0.0
+    try:
+        to_date = (ist_now - dt.timedelta(days=1)).strftime("%Y-%m-%d")
+        from_date = (ist_now - dt.timedelta(days=10)).strftime("%Y-%m-%d")
+        encoded_key = requests.utils.quote(instrument_key, safe="")
+        url = f"{BASE_UPSTOX}/historical-candle/{encoded_key}/day/{to_date}/{from_date}"
+        resp = requests.get(url, headers=headers, timeout=8)
+        if resp.status_code == 200:
+            candles = resp.json().get("data", {}).get("candles", []) or []
+            if candles:
+                # candles[0] = [timestamp, open, high, low, close, volume, oi]
+                last_c = candles[0]
+                p_high = float(last_c[2] or 0)
+                p_low = float(last_c[3] or 0)
+                p_vol = int(last_c[5] or 0)
+                return p_vol, p_high, p_low
+    except Exception:
+        pass
+    return 0, 0.0, 0.0
+   
 def update_top_indices_ticker(target_sheet, headers, ist_now):
     fut_key = get_nifty_future_key(headers, ist_now)
     items = [
@@ -412,6 +434,69 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
         key = f"{expiry_date}_{strike}"
         rec = prev_store.get(key)
+
+        c_inst_key = item.get('call_options', {}).get('instrument_key', "")
+        p_inst_key = item.get('put_options', {}).get('instrument_key', "")
+
+        if not rec:
+            c_pv, c_ph, c_pl = fetch_prev_day_ohlcv(c_inst_key, headers, ist_now)
+            p_pv, p_ph, p_pl = fetch_prev_day_ohlcv(p_inst_key, headers, ist_now)
+            rec = {
+                "date": today_str,
+                "c_prev_vol": c_pv, "c_prev_high": c_ph, "c_prev_low": c_pl, "c_prev_close": c_api_close,
+                "p_prev_vol": p_pv, "p_prev_high": p_ph, "p_prev_low": p_pl, "p_prev_close": p_api_close,
+                "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
+                "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
+            }
+        else:
+            if rec["date"] != today_str:
+                rec["c_prev_vol"] = rec["c_today_vol"]
+                rec["c_prev_high"] = rec["c_today_high"]
+                rec["c_prev_low"] = rec["c_today_low"]
+                rec["c_prev_close"] = c_api_close if c_api_close > 0 else rec["c_today_last"]
+
+                rec["p_prev_vol"] = rec["p_today_vol"]
+                rec["p_prev_high"] = rec["p_today_high"]
+                rec["p_prev_low"] = rec["p_today_low"]
+                rec["p_prev_close"] = p_api_close if p_api_close > 0 else rec["p_today_last"]
+
+                rec["date"] = today_str
+                rec["c_today_vol"] = c_vol
+                rec["c_today_high"] = c_ltp
+                rec["c_today_low"] = c_ltp
+                rec["c_today_last"] = c_ltp
+
+                rec["p_today_vol"] = p_vol
+                rec["p_today_high"] = p_ltp
+                rec["p_today_low"] = p_ltp
+                rec["p_today_last"] = p_ltp
+            else:
+                if rec["c_prev_vol"] == 0 and c_inst_key:
+                    c_pv, c_ph, c_pl = fetch_prev_day_ohlcv(c_inst_key, headers, ist_now)
+                    if c_pv > 0:
+                        rec["c_prev_vol"], rec["c_prev_high"], rec["c_prev_low"] = c_pv, c_ph, c_pl
+                if rec["p_prev_vol"] == 0 and p_inst_key:
+                    p_pv, p_ph, p_pl = fetch_prev_day_ohlcv(p_inst_key, headers, ist_now)
+                    if p_pv > 0:
+                        rec["p_prev_vol"], rec["p_prev_high"], rec["p_prev_low"] = p_pv, p_ph, p_pl
+
+                rec["c_today_vol"] = max(rec["c_today_vol"], c_vol)
+                if c_ltp > 0:
+                    rec["c_today_high"] = max(rec["c_today_high"], c_ltp)
+                    rec["c_today_low"] = c_ltp if rec["c_today_low"] == 0 else min(rec["c_today_low"], c_ltp)
+                rec["c_today_last"] = c_ltp
+                if c_api_close > 0 and rec["c_prev_close"] == 0:
+                    rec["c_prev_close"] = c_api_close
+
+                rec["p_today_vol"] = max(rec["p_today_vol"], p_vol)
+                if p_ltp > 0:
+                    rec["p_today_high"] = max(rec["p_today_high"], p_ltp)
+                    rec["p_today_low"] = p_ltp if rec["p_today_low"] == 0 else min(rec["p_today_low"], p_ltp)
+                rec["p_today_last"] = p_ltp
+                if p_api_close > 0 and rec["p_prev_close"] == 0:
+                    rec["p_prev_close"] = p_api_close
+
+        prev_store[key] = rec
 
         if not rec:
             rec = {
