@@ -155,7 +155,7 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         ("INFRA", "NSE_INDEX|Nifty Infra", "K1", "K2", False),
         ("ENERGY", "NSE_INDEX|Nifty Energy", "L1", "L2", False),
         ("FIN SERV", "NSE_INDEX|Nifty Fin Service", "M1", "M2", False),
-        ("PSU BANK", "NSE_INDEX|Nifty PSU Bank", "N1", "N2", False),
+        ("PSU BANK", "NSE_INDEX|Nifty PSU Bnk", "N1", "N2", False),
         ("PSE", "NSE_INDEX|Nifty PSE", "O1", "O2", False),
         ("FMCG", "NSE_INDEX|Nifty FMCG", "P1", "P2", False),
         ("AUTO", "NSE_INDEX|Nifty Auto", "Q1", "Q2", False),
@@ -246,22 +246,12 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
-    try:
-        meta = spreadsheet.fetch_sheet_metadata({"fields": "sheets(properties(sheetId,title),data(columnMetadata(pixelSize)))"})
-        for s in meta.get("sheets", []):
-            if s.get("properties", {}).get("sheetId") == target_sheet.id:
-                cols = s.get("data", [{}])[0].get("columnMetadata", [])
-                if cols and cols[0].get("pixelSize") == 48:
-                    return
-    except Exception:
-        pass
-
     col_widths = [
-        48, 68, 64, 68, 72,
-        58, 56, 58, 56, 58,
-        62,
-        58, 56, 58, 56, 58,
-        72, 68, 64, 48
+        46, 68, 66, 66, 72,   # A-E
+        56, 54, 56, 54, 56,   # F-J
+        60,                   # K: STRIKE
+        56, 54, 56, 54, 56,   # L-P
+        72, 66, 66, 46        # Q-T
     ]
     requests_body = []
     for idx, w in enumerate(col_widths):
@@ -274,9 +264,9 @@ def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
         })
 
     if has_top_ticker:
-        row_heights = [(0, 1, 20), (1, 2, 32), (2, 3, 6), (3, 7, 20), (7, 8, 6), (8, 9, 24), (9, 32, 19)]
+        row_heights = [(0, 1, 19), (1, 2, 34), (2, 3, 5), (3, 7, 19), (7, 8, 5), (8, 9, 22), (9, 32, 17)]
     else:
-        row_heights = [(0, 4, 20), (4, 5, 6), (5, 6, 24), (6, 29, 19)]
+        row_heights = [(0, 4, 19), (4, 5, 5), (5, 6, 22), (6, 29, 17)]
 
     for start_r, end_r, h in row_heights:
         requests_body.append({
