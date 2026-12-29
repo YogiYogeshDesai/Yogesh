@@ -88,6 +88,30 @@ def get_nifty_future_key(headers, ist_now):
     except Exception as e:
         print(f"Future key note: {e}")
     return None
+def get_nifty_future_atp(headers, ist_now):
+    fut_key = get_nifty_future_key(headers, ist_now)
+    if not fut_key:
+        return 0.0, 0.0
+    try:
+        r = requests.get(
+            URL_QUOTE,
+            params={"instrument_key": fut_key},
+            headers=headers,
+            timeout=10
+        )
+        if r.status_code == 200:
+            q_data = r.json().get("data", {}) or {}
+            info = q_data.get(fut_key.replace("|", ":")) or q_data.get(fut_key)
+            if not info and q_data:
+                info = next(iter(q_data.values()))
+            if info:
+                fut_ltp = float(info.get("last_price", 0) or 0)
+                fut_atp = float(info.get("average_price", 0) or 0)
+                return fut_ltp, fut_atp
+    except Exception as e:
+        print(f"Future ATP note: {e}")
+    return 0.0, 0.0
+    
 def fetch_prev_day_ohlcv(instrument_key, headers, ist_now):
     if not instrument_key:
         return 0, 0.0, 0.0
@@ -567,11 +591,11 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     r22 = 22 + offset
     r27 = 27 + offset
 
-    target_sheet.batch_clear([f"A{r1}:V{r27 + 3}"])
-
     now_str = ist_now.strftime("%I:%M:%S %p")
     pct_chg = (net_change / (final_spot - net_change) * 100) if (final_spot - net_change) > 0 else 0
     change_str = f"'{net_change:+.2f} ({pct_chg:+.2f}%)"
+
+    fut_ltp, fut_atp = get_nifty_future_atp(headers, ist_now)
 
     near_df = df.iloc[5:16] if len(df) >= 16 else df
     near_call_oi = int(near_df['Call OI'].sum())
@@ -589,18 +613,33 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
 
-    # સેલ એકવાર મર્જ થઈ ગયા છે, દર વખતે મર્જ કરવાથી API 429 એરર આવે છે:
-    # for m_rng in [
-    #     f"A{r1}:B{r1}", f"A{r2}:B{r2}", f"A{r3}:B{r3}", f"A{r4}:B{r4}",
-    #     f"C{r1}:E{r1}", f"C{r2}:E{r2}", f"C{r3}:E{r3}", f"C{r4}:E{r4}",
-    #     f"G{r1}:N{r1}",
-    #     f"P{r1}:Q{r1}", f"P{r2}:Q{r2}", f"P{r3}:Q{r3}", f"P{r4}:Q{r4}",
-    #     f"R{r1}:T{r1}", f"R{r2}:T{r2}", f"R{r3}:T{r3}", f"R{r4}:T{r4}"
-    # ]:
-    #     try:
-    #         target_sheet.merge_cells(m_rng)
-    #     except Exception:
-    #         pass
+    try:
+        merge_ranges = [
+            (r2 - 1, r2, 6, 8),    # G5:H5 (Nifty Fut ATP Label)
+            (r2 - 1, r2, 8, 12),   # I5:L5 (Nifty Fut ATP Value)
+            (r4 - 1, r4, 6, 8),    # G7:H7 (Call Writing Label)
+            (r4 - 1, r4, 8, 10),   # I7:J7 (Call Writing Value)
+            (r4 - 1, r4, 10, 12),  # K7:L7 (Put Writing Label)
+            (r4 - 1, r4, 12, 14)   # M7:N7 (Put Writing Value)
+        ]
+        merge_reqs = [
+            {
+                "mergeCells": {
+                    "range": {
+                        "sheetId": target_sheet.id,
+                        "startRowIndex": sr,
+                        "endRowIndex": er,
+                        "startColumnIndex": sc,
+                        "endColumnIndex": ec
+                    },
+                    "mergeType": "MERGE_ALL"
+                }
+            }
+            for sr, er, sc, ec in merge_ranges
+        ]
+        spreadsheet.batch_update({"requests": merge_reqs})
+    except Exception:
+        pass
 
     updates = [
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
@@ -612,6 +651,8 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"A{r4}", "values": [["Max Pain"]]},
         {"range": f"C{r4}", "values": [[max_pain_val]]},
         {"range": f"G{r1}", "values": [[f'=IF(M{r4}>I{r4}, "PUT WRITING (BULLISH)", "CALL WRITING (BEARISH)")']]},
+        {"range": f"G{r2}", "values": [["Nifty Fut ATP"]]},
+        {"range": f"I{r2}", "values": [[round(fut_atp, 2) if fut_atp > 0 else "N/A"]]},
         {"range": f"G{r3}", "values": [["PCR"]]},
         {"range": f"I{r3}", "values": [[f"=IFERROR(ROUND(M{r4}/I{r4}, 2), 0)"]]},
         {"range": f"G{r4}", "values": [["Call Writing"]]},
@@ -658,6 +699,9 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"C{r4}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}}},
         {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 9}, "horizontalAlignment": "CENTER"}},
         {"range": f"G{r3}:N{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"I{r2}:L{r2}", "format": {"backgroundColor": green_bg if (fut_ltp >= fut_atp and fut_atp > 0) else red_bg, "numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"I{r4}:J{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"M{r4}:N{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"I{r4}:J{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
         {"range": f"M{r4}:N{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
         {"range": f"R{r1}:T{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
