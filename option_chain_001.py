@@ -589,17 +589,18 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
 
-    for m_rng in [
-        f"A{r1}:B{r1}", f"A{r2}:B{r2}", f"A{r3}:B{r3}", f"A{r4}:B{r4}",
-        f"C{r1}:E{r1}", f"C{r2}:E{r2}", f"C{r3}:E{r3}", f"C{r4}:E{r4}",
-        f"G{r1}:N{r1}",
-        f"P{r1}:Q{r1}", f"P{r2}:Q{r2}", f"P{r3}:Q{r3}", f"P{r4}:Q{r4}",
-        f"R{r1}:T{r1}", f"R{r2}:T{r2}", f"R{r3}:T{r3}", f"R{r4}:T{r4}"
-    ]:
-        try:
-            target_sheet.merge_cells(m_rng)
-        except Exception:
-            pass
+    # સેલ એકવાર મર્જ થઈ ગયા છે, દર વખતે મર્જ કરવાથી API 429 એરર આવે છે:
+    # for m_rng in [
+    #     f"A{r1}:B{r1}", f"A{r2}:B{r2}", f"A{r3}:B{r3}", f"A{r4}:B{r4}",
+    #     f"C{r1}:E{r1}", f"C{r2}:E{r2}", f"C{r3}:E{r3}", f"C{r4}:E{r4}",
+    #     f"G{r1}:N{r1}",
+    #     f"P{r1}:Q{r1}", f"P{r2}:Q{r2}", f"P{r3}:Q{r3}", f"P{r4}:Q{r4}",
+    #     f"R{r1}:T{r1}", f"R{r2}:T{r2}", f"R{r3}:T{r3}", f"R{r4}:T{r4}"
+    # ]:
+    #     try:
+    #         target_sheet.merge_cells(m_rng)
+    #     except Exception:
+    #         pass
 
     updates = [
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
@@ -763,20 +764,26 @@ def run_once():
     w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=3, freeze_rows=9)
     if not w_res:
         return
+    time.sleep(3)
 
     if len(monthly_list) >= 1:
         apply_pc_screen_layout(monthly_sheet, has_top_ticker=False)
         fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY", freeze_rows=6)
+        time.sleep(3)
 
     if len(monthly_list) >= 2:
         apply_pc_screen_layout(next_monthly_sheet, has_top_ticker=False)
         m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
         fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, prev_store, offset=0, title_label=m1_name, freeze_rows=0)
+        time.sleep(3)
+
     if len(monthly_list) >= 3:
         m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
         fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=29, title_label=m2_name, freeze_rows=0)
+        time.sleep(2)
 
     save_prev_store(prev_store)
+
 
     date_str = ist_now.strftime("%Y-%m-%d")
     now_str = ist_now.strftime("%I:%M:%S %p")
