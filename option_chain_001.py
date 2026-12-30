@@ -246,22 +246,12 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
-    try:
-        meta = spreadsheet.fetch_sheet_metadata({"fields": "sheets(properties(sheetId,title),data(columnMetadata(pixelSize)))"})
-        for s in meta.get("sheets", []):
-            if s.get("properties", {}).get("sheetId") == target_sheet.id:
-                cols = s.get("data", [{}])[0].get("columnMetadata", [])
-                if cols and cols[0].get("pixelSize") == 48:
-                    return
-    except Exception:
-        pass
-
     col_widths = [
         48, 68, 64, 68, 72,
         58, 56, 58, 56, 58,
-        62,
-        58, 56, 58, 56, 58,
-        72, 68, 64, 48
+        68,
+        66, 66, 66, 66, 66,
+        74, 70, 66, 56
     ]
     requests_body = []
     for idx, w in enumerate(col_widths):
@@ -274,9 +264,9 @@ def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
         })
 
     if has_top_ticker:
-        row_heights = [(0, 1, 20), (1, 2, 32), (2, 3, 6), (3, 7, 20), (7, 8, 6), (8, 9, 24), (9, 32, 19)]
+        row_heights = [(0, 1, 20), (1, 2, 34), (2, 3, 6), (3, 7, 21), (7, 8, 6), (8, 9, 24), (9, 32, 19)]
     else:
-        row_heights = [(0, 4, 20), (4, 5, 6), (5, 6, 24), (6, 29, 19)]
+        row_heights = [(0, 4, 21), (4, 5, 6), (5, 6, 24), (6, 29, 19)]
 
     for start_r, end_r, h in row_heights:
         requests_body.append({
@@ -292,6 +282,7 @@ def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
         time.sleep(1)
     except Exception as e:
         print(f"Dimension note: {e}")
+
 
 def load_prev_store():
     vals = prev_data_sheet.get_all_values()
@@ -625,12 +616,26 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     try:
         merge_ranges = [
-            (r2 - 1, r2, 6, 8),    # G5:H5 (Nifty Fut ATP Label)
-            (r2 - 1, r2, 8, 12),   # I5:L5 (Nifty Fut ATP Value)
-            (r4 - 1, r4, 6, 8),    # G7:H7 (Call Writing Label)
-            (r4 - 1, r4, 8, 10),   # I7:J7 (Call Writing Value)
-            (r4 - 1, r4, 10, 12),  # K7:L7 (Put Writing Label)
-            (r4 - 1, r4, 12, 14)   # M7:N7 (Put Writing Value)
+            # Left Card (A:B Labels, C:E Values)
+            (r1 - 1, r1, 0, 2), (r1 - 1, r1, 2, 5),
+            (r2 - 1, r2, 0, 2), (r2 - 1, r2, 2, 5),
+            (r3 - 1, r3, 0, 2), (r3 - 1, r3, 2, 5),
+            (r4 - 1, r4, 0, 2), (r4 - 1, r4, 2, 5),
+            # Middle Card (G:N)
+            (r1 - 1, r1, 6, 14),   # Sentiment Banner (G4:N4)
+            (r2 - 1, r2, 6, 8),    # Nifty Fut ATP Label (G5:H5)
+            (r2 - 1, r2, 8, 14),   # Nifty Fut ATP Value (I5:N5)
+            (r3 - 1, r3, 6, 8),    # PCR Label (G6:H6)
+            (r3 - 1, r3, 8, 14),   # PCR Value (I6:N6)
+            (r4 - 1, r4, 6, 8),    # Call Writing Label (G7:H7)
+            (r4 - 1, r4, 8, 10),   # Call Writing Value (I7:J7)
+            (r4 - 1, r4, 10, 12),  # Put Writing Label (K7:L7)
+            (r4 - 1, r4, 12, 14),  # Put Writing Value (M7:N7)
+            # Right Card (P:Q Labels, R:T Values)
+            (r1 - 1, r1, 15, 17), (r1 - 1, r1, 17, 20),
+            (r2 - 1, r2, 15, 17), (r2 - 1, r2, 17, 20),
+            (r3 - 1, r3, 15, 17), (r3 - 1, r3, 17, 20),
+            (r4 - 1, r4, 15, 17), (r4 - 1, r4, 17, 20),
         ]
         merge_reqs = [
             {
@@ -704,16 +709,14 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"A{r1}:B{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}, "horizontalAlignment": "LEFT"}},
         {"range": f"P{r1}:Q{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}, "horizontalAlignment": "LEFT"}},
         {"range": f"C{r1}:E{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"C{r2}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
-        {"range": f"C{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}}},
-        {"range": f"C{r4}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}}},
+        {"range": f"C{r2}:E{r2}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
+        {"range": f"C{r3}:E{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}}},
+        {"range": f"C{r4}:E{r4}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}}},
         {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 9}, "horizontalAlignment": "CENTER"}},
-        {"range": f"G{r3}:N{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"I{r2}:L{r2}", "format": {"backgroundColor": green_bg if (fut_ltp >= fut_atp and fut_atp > 0) else red_bg, "numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"G{r2}:N{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
+        {"range": f"I{r2}:N{r2}", "format": {"backgroundColor": green_bg if (fut_ltp >= fut_atp and fut_atp > 0) else red_bg, "numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"I{r4}:J{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"M{r4}:N{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"I{r4}:J{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
-        {"range": f"M{r4}:N{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
         {"range": f"R{r1}:T{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
         {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg, "horizontalAlignment": "CENTER"}},
         {"range": f"A{r6}:T{r6}", "format": {"backgroundColor": navy_bg, "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}}, "horizontalAlignment": "CENTER"}},
@@ -727,41 +730,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"K{r7}:K{r27}", "format": {"backgroundColor": strike_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0"}}}
     ]
 
-    for idx, row in df.iterrows():
-        curr_r = r7 + idx
-        if idx % 2 == 1:
-            formats.append({"range": f"A{curr_r}:J{curr_r}", "format": {"backgroundColor": zebra_bg}})
-            formats.append({"range": f"L{curr_r}:T{curr_r}", "format": {"backgroundColor": zebra_bg}})
-
-        if row['Call OI Chg'] < 0:
-            formats.append({"range": f"D{curr_r}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}}})
-        elif row['Call OI Chg'] > 0:
-            formats.append({"range": f"D{curr_r}", "format": {"backgroundColor": red_bg}})
-
-        if row['Put OI Chg'] > 0:
-            formats.append({"range": f"R{curr_r}", "format": {"backgroundColor": green_bg, "textFormat": {"bold": True}}})
-        elif row['Put OI Chg'] < 0:
-            formats.append({"range": f"R{curr_r}", "format": {"backgroundColor": red_bg}})
-
-        if row['Call P.High'] > 0 and row['Call LTP'] > row['Call P.High']:
-            formats.append({"range": f"J{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
-        if row['Prev Vol'] > 0 and row['Call Vol'] > row['Prev Vol']:
-            formats.append({"range": f"B{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
-        if row['Put P.High'] > 0 and row['Put LTP'] > row['Put P.High']:
-            formats.append({"range": f"L{curr_r}", "format": {"backgroundColor": bright_green_bg, "textFormat": {"bold": True}}})
-
-    if not df.empty:
-        max_c_idx = int(df['Call OI'].idxmax())
-        max_p_idx = int(df['Put OI'].idxmax())
-        formats.append({"range": f"E{r7 + max_c_idx}", "format": {"backgroundColor": dark_red_bg, "textFormat": {"bold": True}}})
-        formats.append({"range": f"Q{r7 + max_p_idx}", "format": {"backgroundColor": dark_green_bg, "textFormat": {"bold": True}}})
-
-    if final_spot > 0 and not df.empty:
-        df['STRIKE'] = pd.to_numeric(df['STRIKE'], errors='coerce')
-        atm_row_num = r7 + int((df['STRIKE'] - float(final_spot)).abs().idxmin())
-        formats.append({"range": f"A{atm_row_num}:T{atm_row_num}", "format": {"backgroundColor": {"red": 1.0, "green": 0.96, "blue": 0.55}, "textFormat": {"bold": True}}})
-
-    target_sheet.batch_format(formats)
 
     if freeze_rows > 0:
         try:
