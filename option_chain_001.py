@@ -244,8 +244,9 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "fontSize": 8, "foregroundColor": txt_color}}})
 
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
-    target_sheet.batch_format(formats)
+    #target_sheet.batch_format(formats)
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
+    return
     col_widths = [
         48, 68, 64, 68, 72,
         58, 56, 58, 56, 58,
@@ -652,7 +653,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             }
             for sr, er, sc, ec in merge_ranges
         ]
-        spreadsheet.batch_update({"requests": merge_reqs})
+        #spreadsheet.batch_update({"requests": merge_reqs})
     except Exception:
         pass
 
