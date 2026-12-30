@@ -573,13 +573,24 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
         prev_store[key] = rec
 
+        c_low_val = round(float(rec["c_today_low"]), 2)
+        c_plow_val = round(float(rec["c_prev_low"]), 2)
+        if c_plow_val > 0 and 0 < c_low_val < c_plow_val:
+            c_low_val = -c_low_val
+
+        p_low_val = round(float(rec["p_today_low"]), 2)
+        p_plow_val = round(float(rec["p_prev_low"]), 2)
+        if p_plow_val > 0 and 0 < p_low_val < p_plow_val:
+            p_low_val = -p_low_val
+
         rows.append([
             round(float(cg.get('delta', 0) or 0), 2), int(c_vol), int(rec["c_prev_vol"]), int(c_oi_chg), int(c_oi),
-            round(float(rec["c_prev_low"]), 2), round(float(rec["c_today_low"]), 2), round(float(rec["c_prev_high"]), 2), round(float(rec["c_today_high"]), 2), round(c_ltp, 2),
+            c_plow_val, c_low_val, round(float(rec["c_prev_high"]), 2), round(float(rec["c_today_high"]), 2), round(c_ltp, 2),
             int(strike) if strike.is_integer() else strike,
-            round(p_ltp, 2), round(float(rec["p_today_high"]), 2), round(float(rec["p_prev_high"]), 2), round(float(rec["p_today_low"]), 2), round(float(rec["p_prev_low"]), 2),
+            round(p_ltp, 2), round(float(rec["p_today_high"]), 2), round(float(rec["p_prev_high"]), 2), p_low_val, p_plow_val,
             int(p_oi), int(p_oi_chg), int(rec["p_prev_vol"]), round(float(pg.get('delta', 0) or 0), 2)
         ])
+
     df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('STRIKE').reset_index(drop=True)
     max_pain_val = calculate_max_pain(df)
 
