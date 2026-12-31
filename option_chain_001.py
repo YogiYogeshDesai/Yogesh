@@ -403,7 +403,18 @@ def get_all_expiries(headers, ist_now):
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
-
+def get_5m_oi_change():
+    try:
+        vals = backup_sheet.get("F5:G10")
+        if len(vals) >= 6 and len(vals[0]) >= 2 and len(vals[5]) >= 2:
+            c_now = int(float(str(vals[0][0]).replace(",", "").strip() or 0))
+            p_now = int(float(str(vals[0][1]).replace(",", "").strip() or 0))
+            c_5m = int(float(str(vals[5][0]).replace(",", "").strip() or 0))
+            p_5m = int(float(str(vals[5][1]).replace(",", "").strip() or 0))
+            return (c_now - c_5m), (p_now - p_5m)
+    except Exception:
+        pass
+    return 0, 0
 
 def fetch_and_fill_block(
     target_sheet, headers, expiry_date, spot, net_change,
@@ -650,6 +661,8 @@ def fetch_and_fill_block(
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
 
+    c_5m_chg, p_5m_chg = get_5m_oi_change()
+
     updates = [
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
@@ -664,6 +677,8 @@ def fetch_and_fill_block(
         {"range": f"I{r2}", "values": [[round(fut_atp, 2) if fut_atp > 0 else "N/A"]]},
         {"range": f"G{r3}", "values": [["PCR"]]},
         {"range": f"I{r3}", "values": [[f"=IFERROR(ROUND(M{r4}/I{r4}, 2), 0)"]]},
+        {"range": f"K{r3}", "values": [["5m OI Chg"]]},
+        {"range": f"M{r3}", "values": [[f"C: {c_5m_chg:+,} | P: {p_5m_chg:+,}"]]},
         {"range": f"G{r4}", "values": [["Call Writing"]]},
         {"range": f"I{r4}", "values": [[f"=SUM(E{r12}:E{r22})"]]},
         {"range": f"K{r4}", "values": [["Put Writing"]]},
@@ -682,16 +697,45 @@ def fetch_and_fill_block(
 
     red_bg = {"red": 0.98, "green": 0.84, "blue": 0.84}
     green_bg = {"red": 0.80, "green": 0.94, "blue": 0.85}
+    red_txt = {"red": 0.80, "green": 0.0, "blue": 0.0}
+    black_txt = {"red": 0.0, "green": 0.0, "blue": 0.0}
+
     banner_bg = green_bg if is_bullish else red_bg
     today_bg = green_bg if is_today_bullish else red_bg
 
-    target_sheet.batch_format([
+    fmt_list = [
         {"range": f"C{r3}:E{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg}},
         {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg}},
-        {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg}}
-    ])
+        {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg}},
+        {"range": f"M{r3}:N{r3}", "format": {"textFormat": {"bold": True, "fontSize": 8}}}
+    ]
 
-    return {
+    # Call Low (G), Call High (I), Call LTP (J), Put LTP (L), Put High (M), Put Low (O)
+    col_map = [
+        ("G", "Call Low"),
+        ("I", "Call High"),
+        ("J", "Call LTP"),
+        ("L", "Put LTP"),
+        ("M", "Put High"),
+        ("O", "Put Low")
+    ]
+    start_data_row = r6 + 1
+    for i in range(len(df)):
+        row_num = start_data_row + i
+        for col_let, col_name in col_map:
+            val = float(df.loc[i, col_name])
+            if val < 0:
+                fmt_list.append({
+                    "range": f"{col_let}{row_num}",
+                    "format": {"textFormat": {"bold": True, "foregroundColor": red_txt}}
+                })
+            else:
+                fmt_list.append({
+                    "range": f"{col_let}{row_num}",
+                    "format": {"textFormat": {"bold": False, "foregroundColor": black_txt}}
+                })
+
+    target_sheet.batch_format(fmt_list)
         "final_spot": final_spot, "change_str": f"{net_change:+.2f}",
         "near_call_oi": near_call_oi, "near_put_oi": near_put_oi,
         "sentiment_text": sentiment_text, "pcr_val": pcr_val,
