@@ -384,7 +384,7 @@ def get_all_expiries(headers, ist_now):
         )
         if resp.status_code == 200:
             contracts = resp.json().get("data", []) or []
-    today_str = ist_now.strftime("%Y-%m-%d")
+            today_str = ist_now.strftime("%Y-%m-%d")
             expiries = sorted(list(set(
                 c.get("expiry") for c in contracts
                 if c.get("expiry") and c.get("expiry") >= today_str and c.get("instrument_type") in ("CE", "PE")
@@ -403,6 +403,7 @@ def get_all_expiries(headers, ist_now):
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
+
 
 def fetch_and_fill_block(
     target_sheet, headers, expiry_date, spot, net_change,
