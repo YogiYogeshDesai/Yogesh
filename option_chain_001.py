@@ -568,7 +568,8 @@ def fetch_and_fill_block(
     updates = [
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
-        {"range": f"A{r2}", "values": [["Spot Price"]]},
+        {"range": f"A{r2}", "values": [["Range"]]},
+        {"range": f"C{r2}", "values": [[range_str]]},
         {"range": f"C{r2}", "values": [[spot_str]]},
         {"range": f"A{r3}", "values": [["Net Change"]]},
         {"range": f"C{r3}", "values": [[change_str]]},
