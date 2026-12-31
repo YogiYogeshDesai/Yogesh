@@ -8,7 +8,6 @@ import gspread
 from oauth2client.service_account import ServiceAccountCredentials
 import datetime as dt
 
-# ====== CONFIG ======
 SHEET_NAME = "Upstox_Option_Chain"
 TAB_NAME = "current expiry (001)"
 MONTHLY_TAB_NAME = "Monthly_Expiry"
@@ -75,11 +74,14 @@ def get_nifty_future_key(headers, ist_now):
     if CACHED_NIFTY_FUT_KEY:
         return CACHED_NIFTY_FUT_KEY
     try:
-        inst_url = "https:" + "//assets." + "upstox." + "com/market-quote/instruments/exchange/NSE.json.gz"
+        u1 = "https:" + "//assets." + "upstox." + "com"
+        inst_url = u1 + "/market-quote/instruments/exchange/NSE.json.gz"
         r = requests.get(inst_url, timeout=15)
         if r.status_code == 200:
-            data = json.loads(gzip.decompress(r.content).decode("utf-8"))
-            today_ms = int(ist_now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+            raw_json = gzip.decompress(r.content).decode("utf-8")
+            data = json.loads(raw_json)
+            t0 = ist_now.replace(hour=0, minute=0, second=0, microsecond=0)
+            today_ms = int(t0.timestamp() * 1000)
             futs = [
                 d for d in data
                 if d.get("segment") == "NSE_FO"
@@ -92,7 +94,7 @@ def get_nifty_future_key(headers, ist_now):
                 CACHED_NIFTY_FUT_KEY = futs[0].get("instrument_key")
                 return CACHED_NIFTY_FUT_KEY
     except Exception as e:
-        print(f"Future key fetch note: {e}")
+        print(f"Future key note: {e}")
     return None
 
 def get_nifty_future_atp(headers, ist_now):
@@ -108,33 +110,33 @@ def get_nifty_future_atp(headers, ist_now):
         )
         if r.status_code == 200:
             q_data = r.json().get("data", {}) or {}
-            info = q_data.get(fut_key.replace("|", ":")) or q_data.get(fut_key)
+            c_key = fut_key.replace("|", ":")
+            info = q_data.get(c_key) or q_data.get(fut_key)
             if not info and q_data:
                 info = next(iter(q_data.values()))
             if info:
                 fut_ltp = float(info.get("last_price", 0) or 0)
                 fut_atp = float(info.get("average_price", 0) or 0)
-                # જો સવારે 9:15 પહેલા average_price 0 હોય, તો close price બતાવો
                 if fut_atp == 0:
-                    fut_atp = float((info.get("ohlc", {}) or {}).get("close", 0) or fut_ltp)
+                    ohlc = info.get("ohlc", {}) or {}
+                    fut_atp = float(ohlc.get("close", 0) or fut_ltp)
                 return fut_ltp, fut_atp
     except Exception as e:
         print(f"Future ATP note: {e}")
     return 0.0, 0.0
-    
+
 def fetch_prev_day_ohlcv(instrument_key, headers, ist_now):
     if not instrument_key:
         return 0, 0.0, 0.0
     try:
         to_date = (ist_now - dt.timedelta(days=1)).strftime("%Y-%m-%d")
         from_date = (ist_now - dt.timedelta(days=10)).strftime("%Y-%m-%d")
-        encoded_key = requests.utils.quote(instrument_key, safe="")
-        url = f"{BASE_UPSTOX}/historical-candle/{encoded_key}/day/{to_date}/{from_date}"
+        enc_key = requests.utils.quote(instrument_key, safe="")
+        url = f"{BASE_UPSTOX}/historical-candle/{enc_key}/day/{to_date}/{from_date}"
         resp = requests.get(url, headers=headers, timeout=8)
         if resp.status_code == 200:
             candles = resp.json().get("data", {}).get("candles", []) or []
             if candles:
-                # candles[0] = [timestamp, open, high, low, close, volume, oi]
                 last_c = candles[0]
                 p_high = float(last_c[2] or 0)
                 p_low = float(last_c[3] or 0)
@@ -143,27 +145,27 @@ def fetch_prev_day_ohlcv(instrument_key, headers, ist_now):
     except Exception:
         pass
     return 0, 0.0, 0.0
-   
+
 def update_top_indices_ticker(target_sheet, headers, ist_now):
     fut_key = get_nifty_future_key(headers, ist_now)
     items = [
-        ("NIFTY", "NSE_INDEX|Nifty 50", "A1:B1", "A2:B2", True),
-        ("NIFTY FUT", fut_key, "C1:D1", "C2:D2", True),
-        ("NIFTY IT", "NSE_INDEX|Nifty IT", "E1:F1", "E2:F2", True),
-        ("NIFTY REALTY", "NSE_INDEX|Nifty Realty", "G1:H1", "G2:H2", True),
-        ("NIFTY BANK", "NSE_INDEX|Nifty Bank", "I1:J1", "I2:J2", True),
-        ("INFRA", "NSE_INDEX|Nifty Infra", "K1", "K2", False),
-        ("ENERGY", "NSE_INDEX|Nifty Energy", "L1", "L2", False),
-        ("FIN SERV", "NSE_INDEX|Nifty Fin Service", "M1", "M2", False),
-        ("PSU BANK", "NSE_INDEX|Nifty PSU Bank", "N1", "N2", False),
-        ("PSE", "NSE_INDEX|Nifty PSE", "O1", "O2", False),
-        ("FMCG", "NSE_INDEX|Nifty FMCG", "P1", "P2", False),
-        ("AUTO", "NSE_INDEX|Nifty Auto", "Q1", "Q2", False),
-        ("PHARMA", "NSE_INDEX|Nifty Pharma", "R1", "R2", False),
-        ("METAL", "NSE_INDEX|Nifty Metal", "S1", "S2", False),
-        ("MEDIA", "NSE_INDEX|Nifty Media", "T1", "T2", False),
+        ("NIFTY", "NSE_INDEX|Nifty 50", "A1:B1", "A2:B2"),
+        ("NIFTY FUT", fut_key, "C1:D1", "C2:D2"),
+        ("NIFTY IT", "NSE_INDEX|Nifty IT", "E1:F1", "E2:F2"),
+        ("NIFTY REALTY", "NSE_INDEX|Nifty Realty", "G1:H1", "G2:H2"),
+        ("NIFTY BANK", "NSE_INDEX|Nifty Bank", "I1:J1", "I2:J2"),
+        ("INFRA", "NSE_INDEX|Nifty Infra", "K1", "K2"),
+        ("ENERGY", "NSE_INDEX|Nifty Energy", "L1", "L2"),
+        ("FIN SERV", "NSE_INDEX|Nifty Fin Service", "M1", "M2"),
+        ("PSU BANK", "NSE_INDEX|Nifty PSU Bank", "N1", "N2"),
+        ("PSE", "NSE_INDEX|Nifty PSE", "O1", "O2"),
+        ("FMCG", "NSE_INDEX|Nifty FMCG", "P1", "P2"),
+        ("AUTO", "NSE_INDEX|Nifty Auto", "Q1", "Q2"),
+        ("PHARMA", "NSE_INDEX|Nifty Pharma", "R1", "R2"),
+        ("METAL", "NSE_INDEX|Nifty Metal", "S1", "S2"),
+        ("MEDIA", "NSE_INDEX|Nifty Media", "T1", "T2"),
     ]
-    valid_keys = [k for _, k, _, _, _ in items if k]
+    valid_keys = [k for _, k, _, _ in items if k]
     quote_data = {}
     if valid_keys:
         try:
@@ -178,27 +180,20 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         except Exception as e:
             print(f"Ticker quote error: {e}")
 
-    header_bg = {"red": 0.90, "green": 0.94, "blue": 0.99}
     green_txt = {"red": 0.04, "green": 0.52, "blue": 0.16}
     red_txt = {"red": 0.80, "green": 0.08, "blue": 0.08}
-    border_style = {"style": "SOLID", "color": {"red": 0.82, "green": 0.85, "blue": 0.90}}
-
-    updates = []
-    green_txt = {"red": 0.04, "green": 0.52, "blue": 0.16}
-    red_txt = {"red": 0.80, "green": 0.08, "blue": 0.08}
-
     updates = []
     formats = []
 
-    for label, ikey, h_rng, v_rng, is_merged in items:
+    for label, ikey, h_rng, v_rng in items:
         top_left_h = h_rng.split(":")[0]
         top_left_v = v_rng.split(":")[0]
         updates.append({"range": top_left_h, "values": [[label]]})
 
         info = None
         if ikey:
-            colon_key = ikey.replace("|", ":")
-            info = quote_data.get(colon_key) or quote_data.get(ikey)
+            c_key = ikey.replace("|", ":")
+            info = quote_data.get(c_key) or quote_data.get(ikey)
             if not info:
                 for v in quote_data.values():
                     if v.get("instrument_token") == ikey:
@@ -208,7 +203,8 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         ltp, chg, pct = 0.0, 0.0, 0.0
         if info:
             ltp = float(info.get("last_price", 0) or 0)
-            prev = float((info.get("ohlc", {}) or {}).get("close", 0) or info.get("close_price", 0) or 0)
+            ohlc = info.get("ohlc", {}) or {}
+            prev = float(ohlc.get("close", 0) or info.get("close_price", 0) or 0)
             chg = float(info.get("net_change", 0) or 0)
             if chg == 0 and ltp > 0 and prev > 0:
                 chg = ltp - prev
@@ -218,50 +214,16 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         cell_text = f"{ltp:,.2f}\n{chg:+.2f} ({pct:+.2f}%)"
         updates.append({"range": top_left_v, "values": [[cell_text]]})
         txt_color = green_txt if chg >= 0 else red_txt
-        formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "fontSize": 8, "foregroundColor": txt_color}}})
+        formats.append({
+            "range": v_rng,
+            "format": {"textFormat": {"bold": True, "foregroundColor": txt_color}}
+        })
 
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
 
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
     return
-    col_widths = [
-        48, 68, 64, 68, 72,
-        58, 56, 58, 56, 58,
-        68,
-        66, 66, 66, 66, 66,
-        74, 70, 66, 56
-    ]
-    requests_body = []
-    for idx, w in enumerate(col_widths):
-        requests_body.append({
-            "updateDimensionProperties": {
-                "range": {"sheetId": target_sheet.id, "dimension": "COLUMNS", "startIndex": idx, "endIndex": idx + 1},
-                "properties": {"pixelSize": w},
-                "fields": "pixelSize"
-            }
-        })
-
-    if has_top_ticker:
-        row_heights = [(0, 1, 20), (1, 2, 34), (2, 3, 6), (3, 7, 21), (7, 8, 6), (8, 9, 24), (9, 32, 19)]
-    else:
-        row_heights = [(0, 4, 21), (4, 5, 6), (5, 6, 24), (6, 29, 19)]
-
-    for start_r, end_r, h in row_heights:
-        requests_body.append({
-            "updateDimensionProperties": {
-                "range": {"sheetId": target_sheet.id, "dimension": "ROWS", "startIndex": start_r, "endIndex": end_r},
-                "properties": {"pixelSize": h},
-                "fields": "pixelSize"
-            }
-        })
-
-    try:
-        spreadsheet.batch_update({"requests": requests_body})
-        time.sleep(1)
-    except Exception as e:
-        print(f"Dimension note: {e}")
-
 
 def load_prev_store():
     vals = prev_data_sheet.get_all_values()
@@ -277,14 +239,22 @@ def load_prev_store():
                     key = f"{r[3]}_{float(r[4])}"
                     store[key] = {
                         "date": r[2],
-                        "c_prev_vol": float(r[5] or 0), "c_prev_high": float(r[6] or 0),
-                        "c_prev_low": float(r[7] or 0), "c_prev_close": float(r[8] or 0),
-                        "p_prev_vol": float(r[9] or 0), "p_prev_high": float(r[10] or 0),
-                        "p_prev_low": float(r[11] or 0), "p_prev_close": float(r[12] or 0),
-                        "c_today_vol": float(r[13] or 0), "c_today_high": float(r[14] or 0),
-                        "c_today_low": float(r[15] or 0), "c_today_last": float(r[16] or 0),
-                        "p_today_vol": float(r[17] or 0), "p_today_high": float(r[18] or 0),
-                        "p_today_low": float(r[19] or 0), "p_today_last": float(r[20] or 0),
+                        "c_prev_vol": float(r[5] or 0),
+                        "c_prev_high": float(r[6] or 0),
+                        "c_prev_low": float(r[7] or 0),
+                        "c_prev_close": float(r[8] or 0),
+                        "p_prev_vol": float(r[9] or 0),
+                        "p_prev_high": float(r[10] or 0),
+                        "p_prev_low": float(r[11] or 0),
+                        "p_prev_close": float(r[12] or 0),
+                        "c_today_vol": float(r[13] or 0),
+                        "c_today_high": float(r[14] or 0),
+                        "c_today_low": float(r[15] or 0),
+                        "c_today_last": float(r[16] or 0),
+                        "p_today_vol": float(r[17] or 0),
+                        "p_today_high": float(r[18] or 0),
+                        "p_today_low": float(r[19] or 0),
+                        "p_today_last": float(r[20] or 0),
                     }
                 except ValueError:
                     continue
@@ -306,8 +276,16 @@ def save_prev_store(store):
     prev_data_sheet.clear()
     prev_data_sheet.update(range_name="C7", values=rows, value_input_option="USER_ENTERED")
     prev_data_sheet.batch_format([
-        {"range": "C7:U7", "format": {"backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}}
+        {
+            "range": "C7:U7",
+            "format": {
+                "backgroundColor": {"red": 0.92, "green": 0.92, "blue": 0.92},
+                "textFormat": {"bold": True},
+                "horizontalAlignment": "CENTER"
+            }
+        }
     ])
+
 def calculate_max_pain(df):
     if df.empty:
         return 0
@@ -315,9 +293,9 @@ def calculate_max_pain(df):
     min_pain = float('inf')
     mp_strike = strikes[0]
     for test_s in strikes:
-        call_pain = sum(max(0.0, test_s - s) * oi for s, oi in zip(df['STRIKE'], df['Call OI']))
-        put_pain = sum(max(0.0, s - test_s) * oi for s, oi in zip(df['STRIKE'], df['Put OI']))
-        total_pain = call_pain + put_pain
+        c_pain = sum(max(0.0, test_s - s) * oi for s, oi in zip(df['STRIKE'], df['Call OI']))
+        p_pain = sum(max(0.0, s - test_s) * oi for s, oi in zip(df['STRIKE'], df['Put OI']))
+        total_pain = c_pain + p_pain
         if total_pain < min_pain:
             min_pain = total_pain
             mp_strike = test_s
@@ -388,8 +366,18 @@ def get_all_expiries(headers, ist_now):
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
-def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_rows=0, spot_high=0.0, spot_low=0.0):
-    resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
+
+def fetch_and_fill_block(
+    target_sheet, headers, expiry_date, spot, net_change,
+    ist_now, prev_store, offset=0, title_label="",
+    freeze_rows=0, spot_high=0.0, spot_low=0.0
+):
+    resp = requests.get(
+        URL_CHAIN,
+        params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date},
+        headers=headers,
+        timeout=15
+    )
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code} for {expiry_date}")
         return None
@@ -407,7 +395,10 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     oc_sorted = sorted(oc, key=lambda x: float(x.get('strike_price', 0)))
     if final_spot > 0 and oc_sorted:
-        atm_idx = min(range(len(oc_sorted)), key=lambda i: abs(float(oc_sorted[i].get('strike_price', 0)) - final_spot))
+        atm_idx = min(
+            range(len(oc_sorted)),
+            key=lambda i: abs(float(oc_sorted[i].get('strike_price', 0)) - final_spot)
+        )
         oc_filtered = oc_sorted[max(0, atm_idx - 10):min(len(oc_sorted), atm_idx + 11)]
     else:
         oc_filtered = oc_sorted
@@ -502,55 +493,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
         prev_store[key] = rec
 
-        if not rec:
-            rec = {
-                "date": today_str,
-                "c_prev_vol": 0, "c_prev_high": 0, "c_prev_low": 0, "c_prev_close": c_api_close,
-                "p_prev_vol": 0, "p_prev_high": 0, "p_prev_low": 0, "p_prev_close": p_api_close,
-                "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
-                "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
-            }
-        else:
-            if rec["date"] != today_str:
-                rec["c_prev_vol"] = rec["c_today_vol"]
-                rec["c_prev_high"] = rec["c_today_high"]
-                rec["c_prev_low"] = rec["c_today_low"]
-                rec["c_prev_close"] = c_api_close if c_api_close > 0 else rec["c_today_last"]
-
-                rec["p_prev_vol"] = rec["p_today_vol"]
-                rec["p_prev_high"] = rec["p_today_high"]
-                rec["p_prev_low"] = rec["p_today_low"]
-                rec["p_prev_close"] = p_api_close if p_api_close > 0 else rec["p_today_last"]
-
-                rec["date"] = today_str
-                rec["c_today_vol"] = c_vol
-                rec["c_today_high"] = c_ltp
-                rec["c_today_low"] = c_ltp
-                rec["c_today_last"] = c_ltp
-
-                rec["p_today_vol"] = p_vol
-                rec["p_today_high"] = p_ltp
-                rec["p_today_low"] = p_ltp
-                rec["p_today_last"] = p_ltp
-            else:
-                rec["c_today_vol"] = max(rec["c_today_vol"], c_vol)
-                if c_ltp > 0:
-                    rec["c_today_high"] = max(rec["c_today_high"], c_ltp)
-                    rec["c_today_low"] = c_ltp if rec["c_today_low"] == 0 else min(rec["c_today_low"], c_ltp)
-                rec["c_today_last"] = c_ltp
-                if c_api_close > 0 and rec["c_prev_close"] == 0:
-                    rec["c_prev_close"] = c_api_close
-
-                rec["p_today_vol"] = max(rec["p_today_vol"], p_vol)
-                if p_ltp > 0:
-                    rec["p_today_high"] = max(rec["p_today_high"], p_ltp)
-                    rec["p_today_low"] = p_ltp if rec["p_today_low"] == 0 else min(rec["p_today_low"], p_ltp)
-                rec["p_today_last"] = p_ltp
-                if p_api_close > 0 and rec["p_prev_close"] == 0:
-                    rec["p_prev_close"] = p_api_close
-
-        prev_store[key] = rec
-
         c_low_val = round(float(rec["c_today_low"]), 2)
         c_plow_val = round(float(rec["c_prev_low"]), 2)
         if c_plow_val > 0 and 0 < c_low_val < c_plow_val:
@@ -589,7 +531,6 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
             int(p_oi), int(p_oi_chg), int(rec["p_prev_vol"]), round(float(pg.get('delta', 0) or 0), 2)
         ])
 
-
     df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('STRIKE').reset_index(drop=True)
     max_pain_val = calculate_max_pain(df)
 
@@ -598,14 +539,13 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     r3 = 3 + offset
     r4 = 4 + offset
     r6 = 6 + offset
-    r7 = 7 + offset
     r12 = 12 + offset
     r22 = 22 + offset
-    r27 = 27 + offset
 
     now_str = ist_now.strftime("%I:%M:%S %p")
     pct_chg = (net_change / (final_spot - net_change) * 100) if (final_spot - net_change) > 0 else 0
     change_str = f"'{net_change:+.2f} ({pct_chg:+.2f}%)"
+    spot_str = f"{final_spot:,.2f} (H{spot_high:,.2f} - L{spot_low:,.2f})"
 
     fut_ltp, fut_atp = get_nifty_future_atp(headers, ist_now)
 
@@ -625,54 +565,11 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
 
-    try:
-        merge_ranges = [
-            # Left Card (A:B Labels, C:E Values)
-            (r1 - 1, r1, 0, 2), (r1 - 1, r1, 2, 5),
-            (r2 - 1, r2, 0, 2), (r2 - 1, r2, 2, 5),
-            (r3 - 1, r3, 0, 2), (r3 - 1, r3, 2, 5),
-            (r4 - 1, r4, 0, 2), (r4 - 1, r4, 2, 5),
-            # Middle Card (G:N)
-            (r1 - 1, r1, 6, 14),   # Sentiment Banner (G4:N4)
-            (r2 - 1, r2, 6, 8),    # Nifty Fut ATP Label (G5:H5)
-            (r2 - 1, r2, 8, 14),   # Nifty Fut ATP Value (I5:N5)
-            (r3 - 1, r3, 6, 8),    # PCR Label (G6:H6)
-            (r3 - 1, r3, 8, 14),   # PCR Value (I6:N6)
-            (r4 - 1, r4, 6, 8),    # Call Writing Label (G7:H7)
-            (r4 - 1, r4, 8, 10),   # Call Writing Value (I7:J7)
-            (r4 - 1, r4, 10, 12),  # Put Writing Label (K7:L7)
-            (r4 - 1, r4, 12, 14),  # Put Writing Value (M7:N7)
-            # Right Card (P:Q Labels, R:T Values)
-            (r1 - 1, r1, 15, 17), (r1 - 1, r1, 17, 20),
-            (r2 - 1, r2, 15, 17), (r2 - 1, r2, 17, 20),
-            (r3 - 1, r3, 15, 17), (r3 - 1, r3, 17, 20),
-            (r4 - 1, r4, 15, 17), (r4 - 1, r4, 17, 20),
-        ]
-        merge_reqs = [
-            {
-                "mergeCells": {
-                    "range": {
-                        "sheetId": target_sheet.id,
-                        "startRowIndex": sr,
-                        "endRowIndex": er,
-                        "startColumnIndex": sc,
-                        "endColumnIndex": ec
-                    },
-                    "mergeType": "MERGE_ALL"
-                }
-            }
-            for sr, er, sc, ec in merge_ranges
-        ]
-        #spreadsheet.batch_update({"requests": merge_reqs})
-    except Exception:
-        pass
-
     updates = [
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
         {"range": f"A{r2}", "values": [["Spot Price"]]},
-        {"range": f"C{r2}", "values": [[f"{final_spot:,.2f} (H{spot_high:,.2f} - L{spot_low:,.2f})"]]},
-        {"range": f"C{r2}", "values": [[round(float(final_spot), 2)]]},
+        {"range": f"C{r2}", "values": [[spot_str]]},
         {"range": f"A{r3}", "values": [["Net Change"]]},
         {"range": f"C{r3}", "values": [[change_str]]},
         {"range": f"A{r4}", "values": [["Max Pain"]]},
@@ -697,64 +594,17 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"A{r6}", "values": [COLUMNS] + df.values.tolist()}
     ]
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
-    green_bg = {"red": 0.80, "green": 0.94, "blue": 0.85}
-    red_bg = {"red": 0.98, "green": 0.84, "blue": 0.84}
-    target_sheet.batch_format([
-        {"range": f"C{r3}:E{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg}},
-        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": green_bg if is_bullish else red_bg}}
-    ])
-    
 
-    card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
-    navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
-    strike_bg = {"red": 0.93, "green": 0.95, "blue": 0.98}
-    zebra_bg = {"red": 0.98, "green": 0.99, "blue": 1.0}
     red_bg = {"red": 0.98, "green": 0.84, "blue": 0.84}
     green_bg = {"red": 0.80, "green": 0.94, "blue": 0.85}
-    dark_red_bg = {"red": 0.92, "green": 0.50, "blue": 0.50}
-    dark_green_bg = {"red": 0.45, "green": 0.82, "blue": 0.58}
-    bright_green_bg = {"red": 0.65, "green": 0.95, "blue": 0.72}
-    mp_bg = {"red": 1.0, "green": 0.91, "blue": 0.70}
-    thin_b = {"style": "SOLID", "color": {"red": 0.84, "green": 0.87, "blue": 0.91}}
-
     banner_bg = green_bg if is_bullish else red_bg
     today_bg = green_bg if is_today_bullish else red_bg
 
-    formats = [
-        {"range": f"A{r1}:T{r27 + 1}", "format": {"backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}, "textFormat": {"bold": False, "fontSize": 8}, "verticalAlignment": "MIDDLE"}},
-        {"range": f"A{r1}:E{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
-        {"range": f"G{r1}:N{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
-        {"range": f"P{r1}:T{r4}", "format": {"backgroundColor": card_bg, "borders": {"top": thin_b, "bottom": thin_b, "left": thin_b, "right": thin_b}}},
-        {"range": f"A{r1}:B{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}, "horizontalAlignment": "LEFT"}},
-        {"range": f"P{r1}:Q{r4}", "format": {"textFormat": {"bold": True, "foregroundColor": {"red": 0.30, "green": 0.35, "blue": 0.42}}, "horizontalAlignment": "LEFT"}},
-        {"range": f"C{r1}:E{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"C{r2}:E{r2}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
-        {"range": f"C{r3}:E{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg, "textFormat": {"bold": True}}},
-        {"range": f"C{r4}:E{r4}", "format": {"backgroundColor": mp_bg, "textFormat": {"bold": True}}},
-        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg, "textFormat": {"bold": True, "fontSize": 9}, "horizontalAlignment": "CENTER"}},
-        {"range": f"G{r2}:N{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"I{r2}:N{r2}", "format": {"backgroundColor": green_bg if (fut_ltp >= fut_atp and fut_atp > 0) else red_bg, "numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"I{r4}:J{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"M{r4}:N{r4}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"R{r1}:T{r4}", "format": {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
-        {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg, "horizontalAlignment": "CENTER"}},
-        {"range": f"A{r6}:T{r6}", "format": {"backgroundColor": navy_bg, "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}}, "horizontalAlignment": "CENTER"}},
-        {"range": f"A{r7}:T{r27}", "format": {"horizontalAlignment": "RIGHT", "borders": {"bottom": thin_b}}},
-        {"range": f"A{r7}:A{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
-        {"range": f"T{r7}:T{r27}", "format": {"horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0.00"}}},
-        {"range": f"B{r7}:E{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
-        {"range": f"Q{r7}:S{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
-        {"range": f"F{r7}:J{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
-        {"range": f"L{r7}:P{r27}", "format": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}}},
-        {"range": f"K{r7}:K{r27}", "format": {"backgroundColor": strike_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "numberFormat": {"type": "NUMBER", "pattern": "0"}}}
-    ]
-
-
-    if freeze_rows > 0:
-        try:
-            target_sheet.freeze(rows=freeze_rows)
-        except Exception as e:
-            print(f"Freeze note: {e}")
+    target_sheet.batch_format([
+        {"range": f"C{r3}:E{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg}},
+        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg}},
+        {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg}}
+    ])
 
     return {
         "final_spot": final_spot, "change_str": f"{net_change:+.2f}",
@@ -764,9 +614,41 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         "today_call_chg": today_call_chg, "today_put_chg": today_put_chg,
         "today_trend_text": today_trend_text, "banner_bg": banner_bg, "today_bg": today_bg
     }
+
+def run_once():
+    print("🚀 Script started...")
+    f1 = os.environ.get("FORCE_RUN", "false").lower() == "true"
+    f2 = os.environ.get("INPUT_FORCE_RUN", "false").lower() == "true"
+    force_run = f1 or f2
+
+    ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
+    mins = ist_now.hour * 60 + ist_now.minute
+    if not force_run and (ist_now.weekday() >= 5 or mins < 540 or mins > 950):
+        print("⏸️ Market closed. Skipping update.")
+        return
+
+    token = ACCESS_TOKEN
+    if not token:
+        print("❌ Config B1 માં access_token નથી.")
+        return
+
+    headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
+
+    weekly_exp, monthly_list = get_all_expiries(headers, ist_now)
+    if not weekly_exp:
+        print("❌ Expiry date મળી નથી (નવો Access Token Config B1 માં નાખો).")
+        return
+
+    update_top_indices_ticker(sheet, headers, ist_now)
+
     spot, net_change, spot_high, spot_low = 0.0, 0.0, 0.0, 0.0
     try:
-        q_resp = requests.get(URL_QUOTE, params={"instrument_key": INSTRUMENT_KEY}, headers=headers, timeout=10)
+        q_resp = requests.get(
+            URL_QUOTE,
+            params={"instrument_key": INSTRUMENT_KEY},
+            headers=headers,
+            timeout=10
+        )
         if q_resp.status_code == 200:
             item = q_resp.json().get("data", {}).get("NSE_INDEX:Nifty 50", {})
             ohlc = item.get("ohlc", {}) or {}
@@ -780,32 +662,46 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     except Exception as e:
         print(f"Quote error: {e}")
 
-
     prev_store = load_prev_store()
 
-    w_res = fetch_and_fill_block(sheet, headers, weekly_exp, spot, net_change, ist_now, prev_store, offset=3, freeze_rows=9)
+    w_res = fetch_and_fill_block(
+        sheet, headers, weekly_exp, spot, net_change,
+        ist_now, prev_store, offset=3, freeze_rows=9,
+        spot_high=spot_high, spot_low=spot_low
+    )
     if not w_res:
         return
     time.sleep(3)
 
     if len(monthly_list) >= 1:
-        apply_pc_screen_layout(monthly_sheet, has_top_ticker=False)
-        fetch_and_fill_block(monthly_sheet, headers, monthly_list[0], spot, net_change, ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY", freeze_rows=6)
+        fetch_and_fill_block(
+            monthly_sheet, headers, monthly_list[0], spot, net_change,
+            ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY",
+            freeze_rows=6, spot_high=spot_high, spot_low=spot_low
+        )
         time.sleep(3)
 
     if len(monthly_list) >= 2:
-        apply_pc_screen_layout(next_monthly_sheet, has_top_ticker=False)
-        m1_name = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[1], spot, net_change, ist_now, prev_store, offset=0, title_label=m1_name, freeze_rows=0)
+        m1_dt = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d")
+        m1_name = m1_dt.strftime("%b").upper() + " EXPIRY"
+        fetch_and_fill_block(
+            next_monthly_sheet, headers, monthly_list[1], spot, net_change,
+            ist_now, prev_store, offset=0, title_label=m1_name,
+            freeze_rows=0, spot_high=spot_high, spot_low=spot_low
+        )
         time.sleep(3)
 
     if len(monthly_list) >= 3:
-        m2_name = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d").strftime("%b").upper() + " EXPIRY"
-        fetch_and_fill_block(next_monthly_sheet, headers, monthly_list[2], spot, net_change, ist_now, prev_store, offset=29, title_label=m2_name, freeze_rows=0)
+        m2_dt = dt.datetime.strptime(monthly_list[2], "%Y-%m-%d")
+        m2_name = m2_dt.strftime("%b").upper() + " EXPIRY"
+        fetch_and_fill_block(
+            next_monthly_sheet, headers, monthly_list[2], spot, net_change,
+            ist_now, prev_store, offset=29, title_label=m2_name,
+            freeze_rows=0, spot_high=spot_high, spot_low=spot_low
+        )
         time.sleep(2)
 
     save_prev_store(prev_store)
-
 
     date_str = ist_now.strftime("%Y-%m-%d")
     now_str = ist_now.strftime("%I:%M:%S %p")
@@ -845,9 +741,10 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
 
     try:
         top_vals = backup_sheet.get("F1:H1")
-        f1_val = float(str(top_vals[0][0]).replace(",", "").strip()) if top_vals and len(top_vals[0]) > 0 else 0
-        g1_val = float(str(top_vals[0][1]).replace(",", "").strip()) if top_vals and len(top_vals[0]) > 1 else 0
-        h1_val = str(top_vals[0][2]) if top_vals and len(top_vals[0]) > 2 else ""
+        row0 = top_vals[0] if top_vals else []
+        f1_val = float(str(row0[0]).replace(",", "").strip()) if len(row0) > 0 else 0
+        g1_val = float(str(row0[1]).replace(",", "").strip()) if len(row0) > 1 else 0
+        h1_val = str(row0[2]) if len(row0) > 2 else ""
 
         backup_sheet.batch_format([
             {"range": "F1", "format": {"backgroundColor": red_bg if f1_val >= 0 else green_bg, "textFormat": {"bold": True}, "horizontalAlignment": "CENTER"}},
@@ -857,7 +754,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
     except Exception as e:
         print(f"Color format note: {e}")
 
-    print(f"✅ All 4 Expiries & PC-Fit Terminal Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
+    print(f"✅ All 4 Expiries Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
 
 if __name__ == "__main__":
     run_once()
