@@ -441,9 +441,7 @@ def fetch_and_fill_block(
         oc_filtered = oc_sorted
 
     today_str = ist_now.strftime("%Y-%m-%d")
-        today_str = ist_now.strftime("%Y-%m-%d")
 
-    # આજના સાચા High/Low માટે બધી સ્ટ્રાઇકના Quote એકસાથે મેળવો
     inst_keys = []
     for item in oc_filtered:
         ck = item.get('call_options', {}).get('instrument_key', "")
@@ -485,7 +483,6 @@ def fetch_and_fill_block(
 
     rows = []
 
-    rows = []
 
     for item in oc_filtered:
         strike = float(item.get('strike_price', 0))
