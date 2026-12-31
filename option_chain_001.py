@@ -441,6 +441,50 @@ def fetch_and_fill_block(
         oc_filtered = oc_sorted
 
     today_str = ist_now.strftime("%Y-%m-%d")
+        today_str = ist_now.strftime("%Y-%m-%d")
+
+    # આજના સાચા High/Low માટે બધી સ્ટ્રાઇકના Quote એકસાથે મેળવો
+    inst_keys = []
+    for item in oc_filtered:
+        ck = item.get('call_options', {}).get('instrument_key', "")
+        pk = item.get('put_options', {}).get('instrument_key', "")
+        if ck:
+            inst_keys.append(ck)
+        if pk:
+            inst_keys.append(pk)
+
+    live_ohlc = {}
+    if inst_keys:
+        try:
+            qr = requests.get(
+                URL_QUOTE,
+                params={"instrument_key": ",".join(inst_keys)},
+                headers=headers,
+                timeout=12
+            )
+            if qr.status_code == 200:
+                live_ohlc = qr.json().get("data", {}) or {}
+        except Exception as e:
+            print(f"Option OHLC note: {e}")
+
+    def get_true_hl(ikey, fallback_ltp):
+        if not ikey:
+            return fallback_ltp, fallback_ltp
+        info = live_ohlc.get(ikey.replace("|", ":")) or live_ohlc.get(ikey)
+        if not info:
+            for v in live_ohlc.values():
+                if v.get("instrument_token") == ikey:
+                    info = v
+                    break
+        if info:
+            ohlc = info.get("ohlc", {}) or {}
+            h = float(ohlc.get("high", 0) or fallback_ltp)
+            l = float(ohlc.get("low", 0) or fallback_ltp)
+            return (h if h > 0 else fallback_ltp), (l if l > 0 else fallback_ltp)
+        return fallback_ltp, fallback_ltp
+
+    rows = []
+
     rows = []
 
     for item in oc_filtered:
@@ -470,6 +514,9 @@ def fetch_and_fill_block(
         c_inst_key = item.get('call_options', {}).get('instrument_key', "")
         p_inst_key = item.get('put_options', {}).get('instrument_key', "")
 
+        c_true_h, c_true_l = get_true_hl(c_inst_key, c_ltp)
+        p_true_h, p_true_l = get_true_hl(p_inst_key, p_ltp)
+
         if not rec:
             c_pv, c_ph, c_pl, c_pc = fetch_prev_day_ohlcv(c_inst_key, headers, ist_now)
             p_pv, p_ph, p_pl, p_pc = fetch_prev_day_ohlcv(p_inst_key, headers, ist_now)
@@ -479,8 +526,8 @@ def fetch_and_fill_block(
                 "c_prev_close": c_pc if c_pc > 0 else c_api_close,
                 "p_prev_vol": p_pv, "p_prev_high": p_ph, "p_prev_low": p_pl,
                 "p_prev_close": p_pc if p_pc > 0 else p_api_close,
-                "c_today_vol": c_vol, "c_today_high": c_ltp, "c_today_low": c_ltp, "c_today_last": c_ltp,
-                "p_today_vol": p_vol, "p_today_high": p_ltp, "p_today_low": p_ltp, "p_today_last": p_ltp,
+                "c_today_vol": c_vol, "c_today_high": c_true_h, "c_today_low": c_true_l, "c_today_last": c_ltp,
+                "p_today_vol": p_vol, "p_today_high": p_true_h, "p_today_low": p_true_l, "p_today_last": p_ltp,
             }
         else:
             if rec["date"] != today_str:
@@ -496,13 +543,13 @@ def fetch_and_fill_block(
 
                 rec["date"] = today_str
                 rec["c_today_vol"] = c_vol
-                rec["c_today_high"] = c_ltp
-                rec["c_today_low"] = c_ltp
+                rec["c_today_high"] = c_true_h
+                rec["c_today_low"] = c_true_l
                 rec["c_today_last"] = c_ltp
 
                 rec["p_today_vol"] = p_vol
-                rec["p_today_high"] = p_ltp
-                rec["p_today_low"] = p_ltp
+                rec["p_today_high"] = p_true_h
+                rec["p_today_low"] = p_true_l
                 rec["p_today_last"] = p_ltp
             else:
                 if rec["c_prev_vol"] == 0 and c_inst_key:
@@ -519,18 +566,19 @@ def fetch_and_fill_block(
                             rec["p_prev_close"] = p_pc
 
                 rec["c_today_vol"] = max(rec["c_today_vol"], c_vol)
-                if c_ltp > 0:
-                    rec["c_today_high"] = max(rec["c_today_high"], c_ltp)
-                    rec["c_today_low"] = c_ltp if rec["c_today_low"] == 0 else min(rec["c_today_low"], c_ltp)
+                rec["c_today_high"] = max(rec["c_today_high"], c_true_h)
+                if c_true_l > 0:
+                    rec["c_today_low"] = c_true_l if rec["c_today_low"] == 0 else min(rec["c_today_low"], c_true_l)
                 rec["c_today_last"] = c_ltp
 
                 rec["p_today_vol"] = max(rec["p_today_vol"], p_vol)
-                if p_ltp > 0:
-                    rec["p_today_high"] = max(rec["p_today_high"], p_ltp)
-                    rec["p_today_low"] = p_ltp if rec["p_today_low"] == 0 else min(rec["p_today_low"], p_ltp)
+                rec["p_today_high"] = max(rec["p_today_high"], p_true_h)
+                if p_true_l > 0:
+                    rec["p_today_low"] = p_true_l if rec["p_today_low"] == 0 else min(rec["p_today_low"], p_true_l)
                 rec["p_today_last"] = p_ltp
 
         prev_store[key] = rec
+
 
         c_low_val = round(float(rec["c_today_low"]), 2)
         c_plow_val = round(float(rec["c_prev_low"]), 2)
