@@ -148,24 +148,30 @@ def fetch_prev_day_ohlcv(instrument_key, headers, ist_now):
 
 def update_top_indices_ticker(target_sheet, headers, ist_now):
     fut_key = get_nifty_future_key(headers, ist_now)
-    items = [
-        ("NIFTY", "NSE_INDEX|Nifty 50", "A1:B1", "A2:B2"),
-        ("NIFTY FUT", fut_key, "C1:D1", "C2:D2"),
-        ("NIFTY IT", "NSE_INDEX|Nifty IT", "E1:F1", "E2:F2"),
-        ("NIFTY REALTY", "NSE_INDEX|Nifty Realty", "G1:H1", "G2:H2"),
-        ("NIFTY BANK", "NSE_INDEX|Nifty Bank", "I1:J1", "I2:J2"),
-        ("INFRA", "NSE_INDEX|Nifty Infra", "K1", "K2"),
-        ("ENERGY", "NSE_INDEX|Nifty Energy", "L1", "L2"),
-        ("FIN SERV", "NSE_INDEX|Nifty Fin Service", "M1", "M2"),
-        ("PSU BANK", "NSE_INDEX|Nifty PSU Bank", "N1", "N2"),
-        ("PSE", "NSE_INDEX|Nifty PSE", "O1", "O2"),
-        ("FMCG", "NSE_INDEX|Nifty FMCG", "P1", "P2"),
-        ("AUTO", "NSE_INDEX|Nifty Auto", "Q1", "Q2"),
-        ("PHARMA", "NSE_INDEX|Nifty Pharma", "R1", "R2"),
-        ("METAL", "NSE_INDEX|Nifty Metal", "S1", "S2"),
-        ("MEDIA", "NSE_INDEX|Nifty Media", "T1", "T2"),
+
+    fixed_items = [
+        ("NIFTY", "NSE_INDEX|Nifty 50"),
+        ("NIFTY FUT", fut_key),
+        ("NIFTY BANK", "NSE_INDEX|Nifty Bank"),
     ]
-    valid_keys = [k for _, k, _, _ in items if k]
+
+    sector_items = [
+        ("NIFTY IT", "NSE_INDEX|Nifty IT"),
+        ("REALTY", "NSE_INDEX|Nifty Realty"),
+        ("INFRA", "NSE_INDEX|Nifty Infra"),
+        ("ENERGY", "NSE_INDEX|Nifty Energy"),
+        ("FIN SERV", "NSE_INDEX|Nifty Fin Service"),
+        ("PSU BANK", "NSE_INDEX|Nifty PSU Bank"),
+        ("PSE", "NSE_INDEX|Nifty PSE"),
+        ("FMCG", "NSE_INDEX|Nifty FMCG"),
+        ("AUTO", "NSE_INDEX|Nifty Auto"),
+        ("PHARMA", "NSE_INDEX|Nifty Pharma"),
+        ("METAL", "NSE_INDEX|Nifty Metal"),
+        ("MEDIA", "NSE_INDEX|Nifty Media"),
+    ]
+
+    all_items = fixed_items + sector_items
+    valid_keys = [k for _, k in all_items if k]
     quote_data = {}
     if valid_keys:
         try:
@@ -180,16 +186,7 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         except Exception as e:
             print(f"Ticker quote error: {e}")
 
-    green_txt = {"red": 0.04, "green": 0.52, "blue": 0.16}
-    red_txt = {"red": 0.80, "green": 0.08, "blue": 0.08}
-    updates = []
-    formats = []
-
-    for label, ikey, h_rng, v_rng in items:
-        top_left_h = h_rng.split(":")[0]
-        top_left_v = v_rng.split(":")[0]
-        updates.append({"range": top_left_h, "values": [[label]]})
-
+    def parse_quote(label, ikey):
         info = None
         if ikey:
             c_key = ikey.replace("|", ":")
@@ -199,7 +196,6 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
                     if v.get("instrument_token") == ikey:
                         info = v
                         break
-
         ltp, chg, pct = 0.0, 0.0, 0.0
         if info:
             ltp = float(info.get("last_price", 0) or 0)
@@ -210,10 +206,46 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
                 chg = ltp - prev
             if prev > 0:
                 pct = (chg / prev) * 100.0
+        return {"label": label, "ltp": ltp, "chg": chg, "pct": pct}
 
-        cell_text = f"{ltp:,.2f}\n{chg:+.2f} ({pct:+.2f}%)"
+    fixed_parsed = [parse_quote(lbl, ik) for lbl, ik in fixed_items]
+    sector_parsed = [parse_quote(lbl, ik) for lbl, ik in sector_items]
+    sector_parsed.sort(key=lambda x: x["pct"], reverse=True)
+
+    final_list = fixed_parsed + sector_parsed
+
+    slots = [
+        ("A1:B1", "A2:B2"),
+        ("C1:D1", "C2:D2"),
+        ("E1:F1", "E2:F2"),
+        ("G1:H1", "G2:H2"),
+        ("I1:J1", "I2:J2"),
+        ("K1", "K2"),
+        ("L1", "L2"),
+        ("M1", "M2"),
+        ("N1", "N2"),
+        ("O1", "O2"),
+        ("P1", "P2"),
+        ("Q1", "Q2"),
+        ("R1", "R2"),
+        ("S1", "S2"),
+        ("T1", "T2"),
+    ]
+
+    green_txt = {"red": 0.04, "green": 0.52, "blue": 0.16}
+    red_txt = {"red": 0.80, "green": 0.08, "blue": 0.08}
+    updates = []
+    formats = []
+
+    for idx, (h_rng, v_rng) in enumerate(slots):
+        item = final_list[idx]
+        top_left_h = h_rng.split(":")[0]
+        top_left_v = v_rng.split(":")[0]
+        updates.append({"range": top_left_h, "values": [[item["label"]]]})
+
+        cell_text = f"{item['ltp']:,.2f}\n{item['chg']:+.2f} ({item['pct']:+.2f}%)"
         updates.append({"range": top_left_v, "values": [[cell_text]]})
-        txt_color = green_txt if chg >= 0 else red_txt
+        txt_color = green_txt if item["chg"] >= 0 else red_txt
         formats.append({
             "range": v_rng,
             "format": {"textFormat": {"bold": True, "foregroundColor": txt_color}}
