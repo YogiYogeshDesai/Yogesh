@@ -235,7 +235,9 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
     green_txt = {"red": 0.04, "green": 0.52, "blue": 0.16}
     red_txt = {"red": 0.80, "green": 0.08, "blue": 0.08}
     updates = []
-    formats = []
+    formats = [
+        {"range": "A1:T2", "format": {"textFormat": {"fontSize": 8}}}
+    ]
 
     for idx, (h_rng, v_rng) in enumerate(slots):
         item = final_list[idx]
@@ -248,11 +250,12 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         txt_color = green_txt if item["chg"] >= 0 else red_txt
         formats.append({
             "range": v_rng,
-            "format": {"textFormat": {"bold": True, "foregroundColor": txt_color}}
+            "format": {"textFormat": {"bold": True, "fontSize": 8, "foregroundColor": txt_color}}
         })
 
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
     target_sheet.batch_format(formats)
+
 
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
     return
