@@ -736,6 +736,8 @@ def fetch_and_fill_block(
                 })
 
     target_sheet.batch_format(fmt_list)
+
+    return {
         "final_spot": final_spot, "change_str": f"{net_change:+.2f}",
         "near_call_oi": near_call_oi, "near_put_oi": near_put_oi,
         "sentiment_text": sentiment_text, "pcr_val": pcr_val,
