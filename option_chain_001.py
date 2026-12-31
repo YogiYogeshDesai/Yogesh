@@ -545,7 +545,7 @@ def fetch_and_fill_block(
     now_str = ist_now.strftime("%I:%M:%S %p")
     pct_chg = (net_change / (final_spot - net_change) * 100) if (final_spot - net_change) > 0 else 0
     change_str = f"'{net_change:+.2f} ({pct_chg:+.2f}%)"
-    spot_str = f"(H{spot_high:,.2f} - L{spot_low:,.2f})"
+    range_str = f"(H{spot_high:,.2f} - L{spot_low:,.2f})"
 
     fut_ltp, fut_atp = get_nifty_future_atp(headers, ist_now)
 
