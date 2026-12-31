@@ -184,36 +184,13 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
     border_style = {"style": "SOLID", "color": {"red": 0.82, "green": 0.85, "blue": 0.90}}
 
     updates = []
-    formats = [
-        {
-            "range": "A1:T1",
-            "format": {
-                "backgroundColor": header_bg,
-                "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 0.12, "green": 0.16, "blue": 0.24}},
-                "horizontalAlignment": "CENTER",
-                "verticalAlignment": "MIDDLE",
-                "borders": {"top": border_style, "bottom": border_style, "left": border_style, "right": border_style}
-            }
-        },
-        {
-            "range": "A2:T2",
-            "format": {
-                "backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0},
-                "horizontalAlignment": "CENTER",
-                "verticalAlignment": "MIDDLE",
-                "wrapStrategy": "WRAP",
-                "borders": {"top": border_style, "bottom": border_style, "left": border_style, "right": border_style}
-            }
-        }
-    ]
+    green_txt = {"red": 0.04, "green": 0.52, "blue": 0.16}
+    red_txt = {"red": 0.80, "green": 0.08, "blue": 0.08}
+
+    updates = []
+    formats = []
 
     for label, ikey, h_rng, v_rng, is_merged in items:
-        if is_merged:
-            try:
-                target_sheet.merge_cells(h_rng)
-                target_sheet.merge_cells(v_rng)
-            except Exception:
-                pass
         top_left_h = h_rng.split(":")[0]
         top_left_v = v_rng.split(":")[0]
         updates.append({"range": top_left_h, "values": [[label]]})
@@ -244,7 +221,8 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
         formats.append({"range": v_rng, "format": {"textFormat": {"bold": True, "fontSize": 8, "foregroundColor": txt_color}}})
 
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
-    #target_sheet.batch_format(formats)
+    target_sheet.batch_format(formats)
+
 def apply_pc_screen_layout(target_sheet, has_top_ticker=True):
     return
     col_widths = [
@@ -410,7 +388,7 @@ def get_all_expiries(headers, ist_now):
     except Exception as e:
         print(f"Expiry fetch error: {e}")
     return None, []
-def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_rows=0):
+def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, ist_now, prev_store, offset=0, title_label="", freeze_rows=0, spot_high=0.0, spot_low=0.0):
     resp = requests.get(URL_CHAIN, params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date}, headers=headers, timeout=15)
     if resp.status_code != 200:
         print(f"❌ HTTP {resp.status_code} for {expiry_date}")
@@ -693,6 +671,7 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
         {"range": f"C{r1}", "values": [[expiry_date]]},
         {"range": f"A{r2}", "values": [["Spot Price"]]},
+        {"range": f"C{r2}", "values": [[f"{final_spot:,.2f} (H{spot_high:,.2f} - L{spot_low:,.2f})"]]},
         {"range": f"C{r2}", "values": [[round(float(final_spot), 2)]]},
         {"range": f"A{r3}", "values": [["Net Change"]]},
         {"range": f"C{r3}", "values": [[change_str]]},
@@ -718,6 +697,13 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         {"range": f"A{r6}", "values": [COLUMNS] + df.values.tolist()}
     ]
     target_sheet.batch_update(updates, value_input_option="USER_ENTERED")
+    green_bg = {"red": 0.80, "green": 0.94, "blue": 0.85}
+    red_bg = {"red": 0.98, "green": 0.84, "blue": 0.84}
+    target_sheet.batch_format([
+        {"range": f"C{r3}:E{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg}},
+        {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": green_bg if is_bullish else red_bg}}
+    ])
+    
 
     card_bg = {"red": 0.97, "green": 0.98, "blue": 0.99}
     navy_bg = {"red": 0.12, "green": 0.16, "blue": 0.23}
@@ -778,42 +764,22 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         "today_call_chg": today_call_chg, "today_put_chg": today_put_chg,
         "today_trend_text": today_trend_text, "banner_bg": banner_bg, "today_bg": today_bg
     }
-def run_once():
-    print("🚀 Script started...")
-    force_run = os.environ.get("FORCE_RUN", "false").lower() == "true" or os.environ.get("INPUT_FORCE_RUN", "false").lower() == "true"
-    ist_now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
-    mins = ist_now.hour * 60 + ist_now.minute
-    if not force_run and (ist_now.weekday() >= 5 or mins < 540 or mins > 950):
-        print("⏸️ Market closed. Skipping update.")
-        return
-
-    token = ACCESS_TOKEN
-    if not token:
-        print("❌ Config B1 માં access_token નથી.")
-        return
-
-    headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
-
-    weekly_exp, monthly_list = get_all_expiries(headers, ist_now)
-    if not weekly_exp:
-        print("❌ Expiry date મળી નથી (નવો Access Token Config B1 માં નાખો).")
-        return
-
-    update_top_indices_ticker(sheet, headers, ist_now)
-    apply_pc_screen_layout(sheet, has_top_ticker=True)
-
-    spot, net_change = 0.0, 0.0
+    spot, net_change, spot_high, spot_low = 0.0, 0.0, 0.0, 0.0
     try:
         q_resp = requests.get(URL_QUOTE, params={"instrument_key": INSTRUMENT_KEY}, headers=headers, timeout=10)
         if q_resp.status_code == 200:
             item = q_resp.json().get("data", {}).get("NSE_INDEX:Nifty 50", {})
+            ohlc = item.get("ohlc", {}) or {}
             spot = float(item.get("last_price", 0) or 0)
-            prev = float((item.get("ohlc", {}) or {}).get("close", 0) or item.get("close_price", 0) or 0)
+            prev = float(ohlc.get("close", 0) or item.get("close_price", 0) or 0)
+            spot_high = float(ohlc.get("high", 0) or 0)
+            spot_low = float(ohlc.get("low", 0) or 0)
             net_change = float(item.get("net_change", 0) or 0)
             if net_change == 0 and spot > 0 and prev > 0:
                 net_change = spot - prev
     except Exception as e:
         print(f"Quote error: {e}")
+
 
     prev_store = load_prev_store()
 
