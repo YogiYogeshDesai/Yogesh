@@ -677,8 +677,8 @@ def fetch_and_fill_block(
         {"range": f"I{r2}", "values": [[round(fut_atp, 2) if fut_atp > 0 else "N/A"]]},
         {"range": f"G{r3}", "values": [["PCR"]]},
         {"range": f"I{r3}", "values": [[f"=IFERROR(ROUND(M{r4}/I{r4}, 2), 0)"]]},
-        {"range": f"K{r3}", "values": [["5m OI Chg"]]},
-        {"range": f"M{r3}", "values": [[f"C: {c_5m_chg:+,} | P: {p_5m_chg:+,}"]]},
+        {"range": f"J{r3}", "values": [["5m OI Chg"]]},
+        {"range": f"L{r3}", "values": [[f"C: {c_5m_chg:+,} | P: {p_5m_chg:+,}"]]},
         {"range": f"G{r4}", "values": [["Call Writing"]]},
         {"range": f"I{r4}", "values": [[f"=SUM(E{r12}:E{r22})"]]},
         {"range": f"K{r4}", "values": [["Put Writing"]]},
@@ -707,7 +707,7 @@ def fetch_and_fill_block(
         {"range": f"C{r3}:E{r3}", "format": {"backgroundColor": green_bg if net_change >= 0 else red_bg}},
         {"range": f"G{r1}:N{r1}", "format": {"backgroundColor": banner_bg}},
         {"range": f"R{r3}:T{r3}", "format": {"backgroundColor": today_bg}},
-        {"range": f"M{r3}:N{r3}", "format": {"textFormat": {"bold": True, "fontSize": 8}}}
+        {"range": f"L{r3}:N{r3}", "format": {"textFormat": {"bold": True, "fontSize": 8}}}
     ]
 
     # Call Low (G), Call High (I), Call LTP (J), Put LTP (L), Put High (M), Put Low (O)
