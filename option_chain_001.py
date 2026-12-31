@@ -578,18 +578,39 @@ def fetch_and_fill_block(target_sheet, headers, expiry_date, spot, net_change, i
         if c_plow_val > 0 and 0 < c_low_val < c_plow_val:
             c_low_val = -c_low_val
 
+        c_high_val = round(float(rec["c_today_high"]), 2)
+        c_phigh_val = round(float(rec["c_prev_high"]), 2)
+        if c_phigh_val > 0 and 0 < c_high_val < c_phigh_val:
+            c_high_val = -c_high_val
+
+        c_ltp_val = round(c_ltp, 2)
+        c_pclose_val = round(float(rec["c_prev_close"]), 2)
+        if c_pclose_val > 0 and 0 < c_ltp_val < c_pclose_val:
+            c_ltp_val = -c_ltp_val
+
         p_low_val = round(float(rec["p_today_low"]), 2)
         p_plow_val = round(float(rec["p_prev_low"]), 2)
         if p_plow_val > 0 and 0 < p_low_val < p_plow_val:
             p_low_val = -p_low_val
 
+        p_high_val = round(float(rec["p_today_high"]), 2)
+        p_phigh_val = round(float(rec["p_prev_high"]), 2)
+        if p_phigh_val > 0 and 0 < p_high_val < p_phigh_val:
+            p_high_val = -p_high_val
+
+        p_ltp_val = round(p_ltp, 2)
+        p_pclose_val = round(float(rec["p_prev_close"]), 2)
+        if p_pclose_val > 0 and 0 < p_ltp_val < p_pclose_val:
+            p_ltp_val = -p_ltp_val
+
         rows.append([
             round(float(cg.get('delta', 0) or 0), 2), int(c_vol), int(rec["c_prev_vol"]), int(c_oi_chg), int(c_oi),
-            c_plow_val, c_low_val, round(float(rec["c_prev_high"]), 2), round(float(rec["c_today_high"]), 2), round(c_ltp, 2),
+            c_plow_val, c_low_val, c_phigh_val, c_high_val, c_ltp_val,
             int(strike) if strike.is_integer() else strike,
-            round(p_ltp, 2), round(float(rec["p_today_high"]), 2), round(float(rec["p_prev_high"]), 2), p_low_val, p_plow_val,
+            p_ltp_val, p_high_val, p_phigh_val, p_low_val, p_plow_val,
             int(p_oi), int(p_oi_chg), int(rec["p_prev_vol"]), round(float(pg.get('delta', 0) or 0), 2)
         ])
+
 
     df = pd.DataFrame(rows, columns=COLUMNS).fillna(0).sort_values('STRIKE').reset_index(drop=True)
     max_pain_val = calculate_max_pain(df)
