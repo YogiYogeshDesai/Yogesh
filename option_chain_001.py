@@ -972,13 +972,14 @@ def run_once():
     if not w_res:
         return
     time.sleep(3)
-
+    if len(monthly_list) >= 1:
         fetch_and_fill_block(
             monthly_sheet, headers, monthly_list[0], spot, net_change,
             ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY",
             freeze_rows=6, spot_high=spot_high, spot_low=spot_low, prev_levels=prev_levels
         )
         time.sleep(3)
+
 
     if len(monthly_list) >= 2:
         m1_dt = dt.datetime.strptime(monthly_list[1], "%Y-%m-%d")
