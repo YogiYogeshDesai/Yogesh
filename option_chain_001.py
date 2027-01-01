@@ -26,6 +26,13 @@ def get_upstox_token(gc):
     if tok and tok.strip():
         return tok.strip()
     raise ValueError("Token not found in B1 of Upstox Token Login sheet")
+def get_headers(token):
+    return {"Accept": "application/json", "Authorization": f"Bearer {token}"}
+
+def get_nifty_quote(headers):
+    inst = "NSE_INDEX%7CNifty%2050"
+    base = "https:" + "//api." + "upstox." + "com/v2/market-quote/quotes"
+    url = f"{base}?instrument_key={inst}"
 
     try:
         r = requests.get(url, headers=headers, timeout=15).json()
