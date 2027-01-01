@@ -19,25 +19,14 @@ def get_gspread_client():
     return gspread.authorize(creds)
 
 def get_upstox_token(gc):
-    for key in ["UPSTOX_ACCESS_TOKEN", "UPSTOX_TOKEN", "ACCESS_TOKEN"]:
-        tok = os.environ.get(key, "").strip()
-        if tok:
-            return tok
-    sh = gc.open(SHEET_NAME)
-    for ws in sh.worksheets():
-        if ws.title.lower() in ["token", "config", "settings", "credentials"]:
-            val = ws.acell("B2").value or ws.acell("B1").value or ws.acell("A2").value
-            if val and len(val.strip()) > 20:
-                return val.strip()
-    raise ValueError(f"Token not found. Tabs: {[w.title for w in sh.worksheets()]}")
+    tok_sheet_id = "1kIKvEm7YGPdYwSH4aW6ozulQM0D1KwSjO9DNDz40jQY"
+    sh_tok = gc.open_by_key(tok_sheet_id)
+    ws_tok = sh_tok.get_worksheet_by_id(1344779043)
+    tok = ws_tok.acell("B1").value
+    if tok and tok.strip():
+        return tok.strip()
+    raise ValueError("Token not found in B1 of Upstox Token Login sheet")
 
-def get_headers(token):
-    return {"Accept": "application/json", "Authorization": f"Bearer {token}"}
-
-def get_nifty_quote(headers):
-    inst = "NSE_INDEX%7CNifty%2050"
-    base = "https:" + "//api." + "upstox." + "com/v2/market-quote/quotes"
-    url = f"{base}?instrument_key={inst}"
     try:
         r = requests.get(url, headers=headers, timeout=15).json()
         q = r.get("data", {}).get("NSE_INDEX:Nifty 50", {})
