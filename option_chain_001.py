@@ -425,17 +425,16 @@ def get_nifty_prev_levels(access_token):
     while len(months_list) < 4:
         months_list.append(("", ""))
     rows = [
-        ["", "prevAllDay", "", "pWeek", "", "p.Month", ""],
-        ["Day", "High", "Low", "High", "Low", "High", "Low"]
+        ["", "prevAllDay", "", "pWeek", "", "p.Month", "", "", ""],
+        ["Day", "High", "Low", "High", "Low", "High", "", "Low", ""]
     ]
     for i in range(4):
         rows.append([
             days_list[i][0], days_list[i][1], days_list[i][2],
             weeks_list[i][0], weeks_list[i][1],
-            months_list[i][0], months_list[i][1]
+            months_list[i][0], "", months_list[i][1], ""
         ])
     return rows
-
 
 def fetch_and_fill_block(
     target_sheet, headers, expiry_date, spot, net_change,
@@ -708,15 +707,21 @@ def fetch_and_fill_block(
     target_sheet.batch_format(fmt_list)
 
     if prev_levels:
-        target_sheet.update(values=prev_levels, range_name="A33:G38", value_input_option="USER_ENTERED")
-        for rng in ["B33:C33", "D33:E33", "F33:G33"]:
+        target_sheet.update(values=prev_levels, range_name="A33:I38", value_input_option="USER_ENTERED")
+        merge_ranges = [
+            "B33:C33", "D33:E33", "F33:I33",
+            "F34:G34", "H34:I34",
+            "F35:G35", "F36:G36", "F37:G37", "F38:G38",
+            "H35:I35", "H36:I36", "H37:I37", "H38:I38"
+        ]
+        for rng in merge_ranges:
             try:
                 target_sheet.merge_cells(rng, merge_type="MERGE_ALL")
-            except Exception as e:
-                print(f"Merge note ({target_sheet.title} {rng}): {e}")
+            except Exception:
+                pass
         target_sheet.batch_format([
             {
-                "range": "A33:G34",
+                "range": "A33:I34",
                 "format": {
                     "backgroundColor": {"red": 0.12, "green": 0.16, "blue": 0.23},
                     "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}},
@@ -724,7 +729,7 @@ def fetch_and_fill_block(
                 }
             },
             {
-                "range": "A35:G38",
+                "range": "A35:I38",
                 "format": {
                     "backgroundColor": {"red": 0.96, "green": 0.98, "blue": 1.0},
                     "textFormat": {"bold": True, "fontSize": 9},
