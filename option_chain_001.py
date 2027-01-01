@@ -490,43 +490,41 @@ def fetch_and_fill_block(
     else:
         oc_filtered = oc_sorted
     today_str = ist_now.strftime("%Y-%m-%d")
-    inst_keys = []
-    for item in oc_filtered:
-        ck = item.get('call_options', {}).get('instrument_key', "")
-        pk = item.get('put_options', {}).get('instrument_key', "")
-        if ck:
-            inst_keys.append(ck)
-        if pk:
-            inst_keys.append(pk)
-    live_ohlc = {}
-    if inst_keys:
-        try:
-            qr = requests.get(
-                URL_QUOTE,
-                params={"instrument_key": ",".join(inst_keys)},
-                headers=headers,
-                timeout=12
-            )
-            if qr.status_code == 200:
-                live_ohlc = qr.json().get("data", {}) or {}
-        except Exception as e:
-            print(f"Option OHLC note: {e}")
+    today_str = ist_now.strftime("%Y-%m-%d")
 
     def get_true_hl(ikey, fallback_ltp):
         if not ikey:
             return fallback_ltp, fallback_ltp
-        info = live_ohlc.get(ikey.replace("|", ":")) or live_ohlc.get(ikey)
-        if not info:
-            for v in live_ohlc.values():
-                if v.get("instrument_token") == ikey:
-                    info = v
-                    break
-        if info:
-            ohlc = info.get("ohlc", {}) or {}
-            h = float(ohlc.get("high", 0) or fallback_ltp)
-            l = float(ohlc.get("low", 0) or fallback_ltp)
-            return (h if h > 0 else fallback_ltp), (l if l > 0 else fallback_ltp)
+        try:
+            enc_k = requests.utils.quote(ikey, safe="")
+            i_url = f"{BASE_UPSTOX}/historical-candle/intraday/{enc_k}/1minute"
+            ir = requests.get(i_url, headers=headers, timeout=6)
+            if ir.status_code == 200:
+                icandles = ir.json().get("data", {}).get("candles", []) or []
+                if icandles:
+                    highs = [float(c[2]) for c in icandles if float(c[2] or 0) > 0]
+                    lows = [float(c[3]) for c in icandles if float(c[3] or 0) > 0]
+                    if highs and lows:
+                        return max(highs), min(lows)
+        except Exception:
+            pass
         return fallback_ltp, fallback_ltp
+
+        try:
+            enc_k = requests.utils.quote(ikey, safe="")
+            i_url = f"{BASE_UPSTOX}/historical-candle/intraday/{enc_k}/1minute"
+            ir = requests.get(i_url, headers=headers, timeout=6)
+            if ir.status_code == 200:
+                icandles = ir.json().get("data", {}).get("candles", []) or []
+                if icandles:
+                    highs = [float(c[2]) for c in icandles if float(c[2] or 0) > 0]
+                    lows = [float(c[3]) for c in icandles if float(c[3] or 0) > 0]
+                    if highs and lows:
+                        return max(highs), min(lows)
+        except Exception:
+            pass
+        return fallback_ltp, fallback_ltp
+
 
     rows = []
     for item in oc_filtered:
