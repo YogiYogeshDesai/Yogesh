@@ -729,18 +729,18 @@ def fetch_and_fill_block(
     target_sheet.batch_format(fmt_list)
 
     if prev_levels:
+        need_merge = (target_sheet.acell("B33").value or "").strip() != "prevAllDay"
         target_sheet.update(values=prev_levels, range_name="A33:I38", value_input_option="USER_ENTERED")
-        merge_ranges = [
-            "B33:C33", "D33:E33", "F33:I33",
-            "F34:G34", "H34:I34",
-            "F35:G35", "F36:G36", "F37:G37", "F38:G38",
-            "H35:I35", "H36:I36", "H37:I37", "H38:I38"
-        ]
-        for rng in merge_ranges:
-            try:
-                target_sheet.merge_cells(rng, merge_type="MERGE_ALL")
-            except Exception:
-                pass
+        if need_merge:
+            sid = target_sheet.id
+            merges = [
+                (32, 33, 1, 3), (32, 33, 3, 5), (32, 33, 5, 9),
+                (33, 34, 5, 7), (33, 34, 7, 9),
+                (34, 35, 5, 7), (35, 36, 5, 7), (36, 37, 5, 7), (37, 38, 5, 7),
+                (34, 35, 7, 9), (35, 36, 7, 9), (36, 37, 7, 9), (37, 38, 7, 9),
+            ]
+            reqs = [{"mergeCells": {"range": {"sheetId": sid, "startRowIndex": r1, "endRowIndex": r2, "startColumnIndex": c1, "endColumnIndex": c2}, "mergeType": "MERGE_ALL"}} for r1, r2, c1, c2 in merges]
+            target_sheet.spreadsheet.batch_update({"requests": reqs})
         target_sheet.batch_format([
             {
                 "range": "A33:I34",
@@ -911,4 +911,12 @@ def run_once():
     print(f"All 4 Expiries Updated @ {now_str} | Weekly={weekly_exp} | Monthlies={monthly_list}")
 
 if __name__ == "__main__":
-    run_once()
+    try:
+        run_once()
+    except gspread.exceptions.APIError as e:
+        if "429" in str(e):
+            print("Quota 429 hit, waiting 20s and retrying...")
+            time.sleep(20)
+            run_once()
+        else:
+            raise
