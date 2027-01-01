@@ -509,7 +509,7 @@ def update_nifty_d_w_m_levels(target_sheet, headers, ist_now):
 def get_nifty_prev_levels(access_token):
     inst_key = "NSE_INDEX%7CNifty%2050"
     to_date = dt.datetime.now().strftime("%Y-%m-%d")
-    from_date = (dt.datetime.now() - dt.timedelta(days=65)).strftime("%Y-%m-%d")
+    from_date = (dt.datetime.now() - dt.timedelta(days=160)).strftime("%Y-%m-%d")
     
     url = "https:" + "//api." + "upstox." + f"com/v2/historical-candle/{inst_key}/day/{to_date}/{from_date}"
     headers = {
@@ -520,55 +520,75 @@ def get_nifty_prev_levels(access_token):
     resp = requests.get(url, headers=headers).json()
     candles = resp.get("data", {}).get("candles", [])
     if not candles:
-        return {}
+        return []
 
     today_str = dt.datetime.now().strftime("%Y-%m-%d")
     past_candles = [c for c in candles if not c[0].startswith(today_str)]
     if not past_candles:
-        return {}
+        return []
 
-    # 1. Previous Day High & Low
-    prev_day_high = past_candles[0][2]
-    prev_day_low = past_candles[0][3]
+    # 1. છેલ્લા 4 ટ્રેડિંગ દિવસ (Day Name, High, Low)
+    days_list = []
+    for c in past_candles[:4]:
+        c_dt = dt.datetime.strptime(c[0][:10], "%Y-%m-%d")
+        day_name = c_dt.strftime("%a")
+        days_list.append((day_name, c[2], c[3]))
+    while len(days_list) < 4:
+        days_list.append(("", "", ""))
 
-    # 2. Previous Week High & Low
+    # 2. છેલ્લા 4 અઠવાડિયા (High, Low) - ચાલુ અઠવાડિયું છોડીને
     curr_dt = dt.datetime.now()
-    prev_week_dt = curr_dt - dt.timedelta(days=7)
-    target_w_year, target_week, _ = prev_week_dt.isocalendar()
-
-    week_candles = []
+    curr_yw = curr_dt.isocalendar()[:2]
+    weeks_map = {}
     for c in past_candles:
         c_dt = dt.datetime.strptime(c[0][:10], "%Y-%m-%d")
-        y, w, _ = c_dt.isocalendar()
-        if y == target_w_year and w == target_week:
-            week_candles.append(c)
+        yw = c_dt.isocalendar()[:2]
+        if yw != curr_yw:
+            if yw not in weeks_map:
+                weeks_map[yw] = {"high": c[2], "low": c[3]}
+            else:
+                weeks_map[yw]["high"] = max(weeks_map[yw]["high"], c[2])
+                weeks_map[yw]["low"] = min(weeks_map[yw]["low"], c[3])
 
-    prev_week_high = max([c[2] for c in week_candles]) if week_candles else prev_day_high
-    prev_week_low = min([c[3] for c in week_candles]) if week_candles else prev_day_low
+    sorted_weeks = sorted(weeks_map.keys(), reverse=True)[:4]
+    weeks_list = [(weeks_map[yw]["high"], weeks_map[yw]["low"]) for yw in sorted_weeks]
+    while len(weeks_list) < 4:
+        weeks_list.append(("", ""))
 
-    # 3. Previous Month High & Low
-    first_day_curr_month = curr_dt.replace(day=1)
-    last_day_prev_month = first_day_curr_month - dt.timedelta(days=1)
-    target_m_year = last_day_prev_month.year
-    target_month = last_day_prev_month.month
-
-    month_candles = []
+    # 3. છેલ્લા 4 મહિના (High, Low) - ચાલુ મહિનો છોડીને
+    curr_ym = (curr_dt.year, curr_dt.month)
+    months_map = {}
     for c in past_candles:
         c_dt = dt.datetime.strptime(c[0][:10], "%Y-%m-%d")
-        if c_dt.year == target_m_year and c_dt.month == target_month:
-            month_candles.append(c)
+        ym = (c_dt.year, c_dt.month)
+        if ym != curr_ym:
+            if ym not in months_map:
+                months_map[ym] = {"high": c[2], "low": c[3]}
+            else:
+                months_map[ym]["high"] = max(months_map[ym]["high"], c[2])
+                months_map[ym]["low"] = min(months_map[ym]["low"], c[3])
 
-    prev_month_high = max([c[2] for c in month_candles]) if month_candles else prev_day_high
-    prev_month_low = min([c[3] for c in month_candles]) if month_candles else prev_day_low
+    sorted_months = sorted(months_map.keys(), reverse=True)[:4]
+    months_list = [(months_map[ym]["high"], months_map[ym]["low"]) for ym in sorted_months]
+    while len(months_list) < 4:
+        months_list.append(("", ""))
 
-    return {
-        "prevDay_High": prev_day_high,
-        "prevDay_Low": prev_day_low,
-        "prevWeek_High": prev_week_high,
-        "prevWeek_Low": prev_week_low,
-        "prevMonth_High": prev_month_high,
-        "prevMonth_Low": prev_month_low
-    }
+    # 4. A33:G37 માટેનું ટેબલ તૈયાર કરવું
+    rows = [
+        ["", "prevAllDay_High", "prevAllDay_Low", "pWeek_High", "p.Week_Low", "p.Month_High", "p.Month_Low"]
+    ]
+    for i in range(4):
+        rows.append([
+            days_list[i][0],
+            days_list[i][1],
+            days_list[i][2],
+            weeks_list[i][0],
+            weeks_list[i][1],
+            months_list[i][0],
+            months_list[i][1]
+        ])
+    return rows
+
 
 def fetch_and_fill_block(
     target_sheet, headers, expiry_date, spot, net_change,
@@ -891,19 +911,9 @@ def fetch_and_fill_block(
                 })
 
     target_sheet.batch_format(fmt_list)
-    if prev_levels: 
-        level_rows = [
-            ["prevDay_High", "prevDay_Low", "prevWeek_High", "prevWeek_Low", "prevMonth_High", "prevMonth_Low"],
-            [
-                prev_levels.get("prevDay_High", ""),
-                prev_levels.get("prevDay_Low", ""),
-                prev_levels.get("prevWeek_High", ""),
-                prev_levels.get("prevWeek_Low", ""),
-                prev_levels.get("prevMonth_High", ""),
-                prev_levels.get("prevMonth_Low", "")
-            ]
-        ]
-        target_sheet.update(values=level_rows, range_name="A33:F34")
+    if prev_levels:
+        target_sheet.update(values=prev_levels, range_name="A33:G37")
+
     
     return {
         "final_spot": final_spot, "change_str": f"{net_change:+.2f}",
