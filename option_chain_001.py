@@ -709,12 +709,11 @@ def fetch_and_fill_block(
 
     if prev_levels:
         target_sheet.update(values=prev_levels, range_name="A33:G38", value_input_option="USER_ENTERED")
-        try:
-            target_sheet.merge_cells("B33:C33")
-            target_sheet.merge_cells("D33:E33")
-            target_sheet.merge_cells("F33:G33")
-        except Exception:
-            pass
+        for rng in ["B33:C33", "D33:E33", "F33:G33"]:
+            try:
+                target_sheet.merge_cells(rng, merge_type="MERGE_ALL")
+            except Exception as e:
+                print(f"Merge note ({target_sheet.title} {rng}): {e}")
         target_sheet.batch_format([
             {
                 "range": "A33:G34",
