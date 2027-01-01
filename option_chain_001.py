@@ -356,18 +356,40 @@ def get_all_expiries(headers, ist_now):
         print(f"Expiry fetch error: {e}")
     return None, []
 
-def get_5m_oi_change():
+def get_5m_oi_change(curr_call_oi, curr_put_oi, ist_now):
     try:
-        vals = backup_sheet.get("F5:G10")
-        if len(vals) >= 6 and len(vals[0]) >= 2 and len(vals[5]) >= 2:
-            c_now = int(float(str(vals[0][0]).replace(",", "").strip() or 0))
-            p_now = int(float(str(vals[0][1]).replace(",", "").strip() or 0))
-            c_5m = int(float(str(vals[5][0]).replace(",", "").strip() or 0))
-            p_5m = int(float(str(vals[5][1]).replace(",", "").strip() or 0))
-            return (c_now - c_5m), (p_now - p_5m)
+        today_str = ist_now.strftime("%Y-%m-%d")
+        bucket_min = (ist_now.minute // 5) * 5
+        slot_start = ist_now.replace(minute=bucket_min, second=0, microsecond=0)
+
+        vals = backup_sheet.get("A5:G15")
+        if not vals:
+            return 0, 0
+
+        base_c, base_p = None, None
+        for r in vals:
+            if len(r) < 7 or r[0].strip() != today_str:
+                break
+            try:
+                t_obj = dt.datetime.strptime(f"{r[0].strip()} {r[1].strip()}", "%Y-%m-%d %I:%M:%S %p")
+                if t_obj >= slot_start:
+                    base_c = int(float(str(r[5]).replace(",", "").strip() or 0))
+                    base_p = int(float(str(r[6]).replace(",", "").strip() or 0))
+                else:
+                    if base_c is None:
+                        base_c = int(float(str(r[5]).replace(",", "").strip() or 0))
+                        base_p = int(float(str(r[6]).replace(",", "").strip() or 0))
+                    break
+            except Exception:
+                continue
+
+        if base_c is None:
+            return 0, 0
+        return (curr_call_oi - base_c), (curr_put_oi - base_p)
     except Exception:
-        pass
-    return 0, 0
+        return 0, 0
+
+
 
 
 def get_nifty_prev_levels(access_token):
@@ -647,7 +669,7 @@ def fetch_and_fill_block(
     pcr_val = round(near_put_oi / near_call_oi, 2) if near_call_oi > 0 else 0
     is_today_bullish = today_put_chg > today_call_chg
     today_trend_text = "TODAY BULLISH (PUT ADD)" if is_today_bullish else "TODAY BEARISH (CALL ADD)"
-    c_5m_chg, p_5m_chg = get_5m_oi_change()
+    c_5m_chg, p_5m_chg = get_5m_oi_change(near_call_oi, near_put_oi, ist_now)
 
     updates = [
         {"range": f"A{r1}", "values": [[title_label if title_label else "Expiry"]]},
