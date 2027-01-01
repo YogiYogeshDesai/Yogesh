@@ -236,26 +236,25 @@ def update_top_indices_ticker(target_sheet, headers, ist_now):
     target_sheet.batch_format(formats)
 
 def load_prev_store():
-    vals = prev_data_sheet.get_all_values()
+    vals = prev_data_sheet.get("C7:U150")
     store = {}
-    if len(vals) <= 6:
+    if len(vals) <= 1:
         return store
-    header_c7 = (vals[6][2] if len(vals[6]) > 2 else "").strip()
-    if header_c7 == "date":
-        for r in vals[7:]:
-            if len(r) >= 21 and r[3] and r[4]:
+    if (vals[0][0] if len(vals[0]) > 0 else "").strip() == "date":
+        for r in vals[1:]:
+            if len(r) >= 19 and r[1] and r[2]:
                 try:
-                    key = f"{r[3]}_{float(r[4])}"
+                    key = f"{r[1]}_{float(r[2])}"
                     store[key] = {
-                        "date": r[2],
-                        "c_prev_vol": float(r[5] or 0), "c_prev_high": float(r[6] or 0),
-                        "c_prev_low": float(r[7] or 0), "c_prev_close": float(r[8] or 0),
-                        "p_prev_vol": float(r[9] or 0), "p_prev_high": float(r[10] or 0),
-                        "p_prev_low": float(r[11] or 0), "p_prev_close": float(r[12] or 0),
-                        "c_today_vol": float(r[13] or 0), "c_today_high": float(r[14] or 0),
-                        "c_today_low": float(r[15] or 0), "c_today_last": float(r[16] or 0),
-                        "p_today_vol": float(r[17] or 0), "p_today_high": float(r[18] or 0),
-                        "p_today_low": float(r[19] or 0), "p_today_last": float(r[20] or 0),
+                        "date": r[0],
+                        "c_prev_vol": float(r[3] or 0), "c_prev_high": float(r[4] or 0),
+                        "c_prev_low": float(r[5] or 0), "c_prev_close": float(r[6] or 0),
+                        "p_prev_vol": float(r[7] or 0), "p_prev_high": float(r[8] or 0),
+                        "p_prev_low": float(r[9] or 0), "p_prev_close": float(r[10] or 0),
+                        "c_today_vol": float(r[11] or 0), "c_today_high": float(r[12] or 0),
+                        "c_today_low": float(r[13] or 0), "c_today_last": float(r[14] or 0),
+                        "p_today_vol": float(r[15] or 0), "p_today_high": float(r[16] or 0),
+                        "p_today_low": float(r[17] or 0), "p_today_last": float(r[18] or 0),
                     }
                 except ValueError:
                     continue
@@ -915,8 +914,10 @@ if __name__ == "__main__":
         run_once()
     except gspread.exceptions.APIError as e:
         if "429" in str(e):
-            print("Quota 429 hit, waiting 20s and retrying...")
-            time.sleep(20)
+            print("Quota 429 hit, waiting 62s for quota reset...")
+            time.sleep(62)
             run_once()
         else:
             raise
+
+
