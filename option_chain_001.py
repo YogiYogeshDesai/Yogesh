@@ -301,7 +301,7 @@ def run_once():
     prev_levels = get_nifty_prev_levels(token)
 
     sh = gc.open(SHEET_NAME)
-    sheet = sh.worksheet("CurrentExp")
+    sheet = sh.worksheet("current expiry (001)")
     if weekly_exp:
         fetch_and_fill_block(
             sheet, headers, weekly_exp, spot, net_change,
