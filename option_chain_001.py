@@ -415,12 +415,167 @@ def get_5m_oi_change():
     except Exception:
         pass
     return 0, 0
+def update_nifty_d_w_m_levels(target_sheet, headers, ist_now):
+    try:
+        to_date = (ist_now - dt.timedelta(days=1)).strftime("%Y-%m-%d")
+        from_date = (ist_now - dt.timedelta(days=75)).strftime("%Y-%m-%d")
+        enc_key = requests.utils.quote(INSTRUMENT_KEY, safe="")
+        url = f"{BASE_UPSTOX}/historical-candle/{enc_key}/day/{to_date}/{from_date}"
+        resp = requests.get(url, headers=headers, timeout=10)
+        if resp.status_code != 200:
+            return
+
+        candles = resp.json().get("data", {}).get("candles", []) or []
+        if not candles:
+            return
+
+        # 1. Previous Trading Day High & Low
+        prev_day_high = round(float(candles[0][2] or 0), 2)
+        prev_day_low = round(float(candles[0][3] or 0), 2)
+
+        # 2. Previous Calendar Week High & Low
+        curr_monday = (ist_now - dt.timedelta(days=ist_now.weekday())).date()
+        prev_monday = curr_monday - dt.timedelta(days=7)
+        prev_sunday = curr_monday - dt.timedelta(days=1)
+
+        w_highs, w_lows = [], []
+        # 3. Previous Calendar Month High & Low
+        first_of_curr_month = ist_now.date().replace(day=1)
+        last_of_prev_month = first_of_curr_month - dt.timedelta(days=1)
+        prev_ym = last_of_prev_month.strftime("%Y-%m")
+
+        m_highs, m_lows = [], []
+
+        for c in candles:
+            c_date_str = str(c[0])[:10]
+            c_date = dt.datetime.strptime(c_date_str, "%Y-%m-%d").date()
+            h_val = float(c[2] or 0)
+            l_val = float(c[3] or 0)
+
+            if prev_monday <= c_date <= prev_sunday:
+                if h_val > 0:
+                    w_highs.append(h_val)
+                if l_val > 0:
+                    w_lows.append(l_val)
+
+            if c_date_str.startswith(prev_ym):
+                if h_val > 0:
+                    m_highs.append(h_val)
+                if l_val > 0:
+                    m_lows.append(l_val)
+
+        prev_week_high = round(max(w_highs), 2) if w_highs else 0.0
+        prev_week_low = round(min(w_lows), 2) if w_lows else 0.0
+        prev_month_high = round(max(m_highs), 2) if m_highs else 0.0
+        prev_month_low = round(min(m_lows), 2) if m_lows else 0.0
+
+        level_headers = [
+            "prevDay_High", "prevDay_Low",
+            "prevWeek_High", "prevWeek_Low",
+            "prevMonth_High", "prevMonth_Low"
+        ]
+        level_vals = [
+            prev_day_high, prev_day_low,
+            prev_week_high, prev_week_low,
+            prev_month_high, prev_month_low
+        ]
+
+        target_sheet.batch_update([
+            {"range": "A33:F33", "values": [level_headers]},
+            {"range": "A34:F34", "values": [level_vals]}
+        ], value_input_option="USER_ENTERED")
+
+        target_sheet.batch_format([
+            {
+                "range": "A33:F33",
+                "format": {
+                    "backgroundColor": {"red": 0.12, "green": 0.16, "blue": 0.23},
+                    "textFormat": {"bold": True, "fontSize": 8, "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0}},
+                    "horizontalAlignment": "CENTER"
+                }
+            },
+            {
+                "range": "A34:F34",
+                "format": {
+                    "backgroundColor": {"red": 0.96, "green": 0.98, "blue": 1.0},
+                    "textFormat": {"bold": True, "fontSize": 9},
+                    "horizontalAlignment": "CENTER",
+                    "numberFormat": {"type": "NUMBER", "pattern": "#,##0.00"}
+                }
+            }
+        ])
+    except Exception as e:
+        print(f"D/W/M levels note: {e}")
+def get_nifty_prev_levels(access_token):
+    inst_key = "NSE_INDEX%7CNifty%2050"
+    to_date = dt.datetime.now().strftime("%Y-%m-%d")
+    from_date = (dt.datetime.now() - dt.timedelta(days=65)).strftime("%Y-%m-%d")
+    
+    url = "https:" + "//api." + "upstox." + f"com/v2/historical-candle/{inst_key}/day/{to_date}/{from_date}"
+    headers = {
+        "Accept": "application/json",
+        "Authorization": f"Bearer {access_token}"
+    }
+    
+    resp = requests.get(url, headers=headers).json()
+    candles = resp.get("data", {}).get("candles", [])
+    if not candles:
+        return {}
+
+    today_str = dt.datetime.now().strftime("%Y-%m-%d")
+    past_candles = [c for c in candles if not c[0].startswith(today_str)]
+    if not past_candles:
+        return {}
+
+    # 1. Previous Day High & Low
+    prev_day_high = past_candles[0][2]
+    prev_day_low = past_candles[0][3]
+
+    # 2. Previous Week High & Low
+    curr_dt = dt.datetime.now()
+    prev_week_dt = curr_dt - dt.timedelta(days=7)
+    target_w_year, target_week, _ = prev_week_dt.isocalendar()
+
+    week_candles = []
+    for c in past_candles:
+        c_dt = dt.datetime.strptime(c[0][:10], "%Y-%m-%d")
+        y, w, _ = c_dt.isocalendar()
+        if y == target_w_year and w == target_week:
+            week_candles.append(c)
+
+    prev_week_high = max([c[2] for c in week_candles]) if week_candles else prev_day_high
+    prev_week_low = min([c[3] for c in week_candles]) if week_candles else prev_day_low
+
+    # 3. Previous Month High & Low
+    first_day_curr_month = curr_dt.replace(day=1)
+    last_day_prev_month = first_day_curr_month - dt.timedelta(days=1)
+    target_m_year = last_day_prev_month.year
+    target_month = last_day_prev_month.month
+
+    month_candles = []
+    for c in past_candles:
+        c_dt = dt.datetime.strptime(c[0][:10], "%Y-%m-%d")
+        if c_dt.year == target_m_year and c_dt.month == target_month:
+            month_candles.append(c)
+
+    prev_month_high = max([c[2] for c in month_candles]) if month_candles else prev_day_high
+    prev_month_low = min([c[3] for c in month_candles]) if month_candles else prev_day_low
+
+    return {
+        "prevDay_High": prev_day_high,
+        "prevDay_Low": prev_day_low,
+        "prevWeek_High": prev_week_high,
+        "prevWeek_Low": prev_week_low,
+        "prevMonth_High": prev_month_high,
+        "prevMonth_Low": prev_month_low
+    }
 
 def fetch_and_fill_block(
     target_sheet, headers, expiry_date, spot, net_change,
     ist_now, prev_store, offset=0, title_label="",
-    freeze_rows=0, spot_high=0.0, spot_low=0.0
+    freeze_rows=0, spot_high=0.0, spot_low=0.0, prev_levels=None
 ):
+
     resp = requests.get(
         URL_CHAIN,
         params={"instrument_key": INSTRUMENT_KEY, "expiry_date": expiry_date},
@@ -736,7 +891,20 @@ def fetch_and_fill_block(
                 })
 
     target_sheet.batch_format(fmt_list)
-
+    if prev_levels: 
+        level_rows = [
+            ["prevDay_High", "prevDay_Low", "prevWeek_High", "prevWeek_Low", "prevMonth_High", "prevMonth_Low"],
+            [
+                prev_levels.get("prevDay_High", ""),
+                prev_levels.get("prevDay_Low", ""),
+                prev_levels.get("prevWeek_High", ""),
+                prev_levels.get("prevWeek_Low", ""),
+                prev_levels.get("prevMonth_High", ""),
+                prev_levels.get("prevMonth_Low", "")
+            ]
+        ]
+        target_sheet.update(values=level_rows, range_name="A33:F34")
+    
     return {
         "final_spot": final_spot, "change_str": f"{net_change:+.2f}",
         "near_call_oi": near_call_oi, "near_put_oi": near_put_oi,
@@ -771,6 +939,7 @@ def run_once():
         return
 
     update_top_indices_ticker(sheet, headers, ist_now)
+    prev_levels = get_nifty_prev_levels(token)
 
     spot, net_change, spot_high, spot_low = 0.0, 0.0, 0.0, 0.0
     try:
@@ -798,17 +967,16 @@ def run_once():
     w_res = fetch_and_fill_block(
         sheet, headers, weekly_exp, spot, net_change,
         ist_now, prev_store, offset=3, freeze_rows=9,
-        spot_high=spot_high, spot_low=spot_low
+        spot_high=spot_high, spot_low=spot_low, prev_levels=prev_levels
     )
     if not w_res:
         return
     time.sleep(3)
 
-    if len(monthly_list) >= 1:
         fetch_and_fill_block(
             monthly_sheet, headers, monthly_list[0], spot, net_change,
             ist_now, prev_store, offset=0, title_label="CURRENT MONTHLY",
-            freeze_rows=6, spot_high=spot_high, spot_low=spot_low
+            freeze_rows=6, spot_high=spot_high, spot_low=spot_low, prev_levels=prev_levels
         )
         time.sleep(3)
 
