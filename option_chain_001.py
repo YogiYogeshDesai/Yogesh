@@ -19,12 +19,17 @@ def get_gspread_client():
     return gspread.authorize(creds)
 
 def get_upstox_token(gc):
-    tok = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip()
-    if tok:
-        return tok
+    for key in ["UPSTOX_ACCESS_TOKEN", "UPSTOX_TOKEN", "ACCESS_TOKEN"]:
+        tok = os.environ.get(key, "").strip()
+        if tok:
+            return tok
     sh = gc.open(SHEET_NAME)
-    ws = sh.worksheet("Token")
-    return ws.acell("B2").value.strip()
+    for ws in sh.worksheets():
+        if ws.title.lower() in ["token", "config", "settings", "credentials"]:
+            val = ws.acell("B2").value or ws.acell("B1").value or ws.acell("A2").value
+            if val and len(val.strip()) > 20:
+                return val.strip()
+    raise ValueError(f"Token not found. Tabs: {[w.title for w in sh.worksheets()]}")
 
 def get_headers(token):
     return {"Accept": "application/json", "Authorization": f"Bearer {token}"}
